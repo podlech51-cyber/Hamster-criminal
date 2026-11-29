@@ -66,10 +66,10 @@ button{font-family:inherit}
 .pills .on{background:var(--c2);color:var(--foam);border-color:#3a4258}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:12px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:left;color:var(--foam);cursor:pointer;display:flex;flex-direction:column;gap:2px}
-.ti{font-size:28px}.tile b{font-size:13px}.tile i{font-style:normal;font-size:11px;color:var(--mute)}
+.ti{font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;font-size:28px}.tile b{font-size:13px}.tile i{font-style:normal;font-size:11px;color:var(--mute)}
 .tf{display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);font-size:12px}
 .p{font:700 12px Rubik;color:var(--mute)}.tile.can .p{color:var(--gold)}
-.ic{font-size:26px;width:44px;height:44px;border-radius:12px;background:var(--c2);display:grid;place-items:center;flex:none}font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;.ic.big{width:60px;height:60px;font-size:32px}
+.ic{font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;font-size:26px;width:44px;height:44px;border-radius:12px;background:var(--c2);display:grid;place-items:center;flex:none}.ic.big{width:60px;height:60px;font-size:32px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px;margin-bottom:8px;display:flex;align-items:center;gap:12px}
 .card .tx{flex:1;min-width:0}.card b{display:block;font-size:14px}.card small{display:block;color:var(--mute);font-size:12px}
 .prog{height:6px;background:#000;border-radius:9px;margin-top:6px;overflow:hidden}.prog i{display:block;height:100%;background:var(--ok)}
@@ -142,7 +142,7 @@ body{background:radial-gradient(100% 45% at 50% 0,#2a2412 0,#0b0b0d 55%,#000 100
 .sh{background:#1c1e22;border-top:1px solid #34373e;box-shadow:0 -20px 50px rgba(0,0,0,.6)}.x{background:#2a2d33}
 .hero{text-align:center;padding:4px 0 10px}.hero .ic.big{margin:0 auto 10px;width:84px;height:84px;font-size:44px;border-radius:24px;box-shadow:0 0 0 1px #3a3e46,0 0 32px rgba(255,200,60,.22)}.hero h3{font-size:18px;font-weight:800}.hero small{display:block;color:var(--mute);font-size:12.5px}
 .kvs{display:flex;gap:8px;margin:8px 0}.kvs div{flex:1;background:#25282d;border-radius:14px;padding:9px 6px;text-align:center}.kvs small{display:block;color:var(--mute);font-size:11px}.kvs b{display:block;font:700 14px Rubik;margin-top:2px}.kvs i{display:block;font-style:normal;color:var(--mute);font-size:10.5px}
-.day{border-radius:12px;background:#25282d}.di{display:block;font-size:20px}font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;
+.day{border-radius:12px;background:#25282d}.di{display:block;font-size:20px;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
 .ehero{text-align:center;padding:6px 0 4px}.eico{font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;display:inline-grid;place-items:center;width:84px;height:84px;border-radius:50%;font-size:46px;background:radial-gradient(circle at 35% 30%,#fff2a0,var(--gold) 45%,var(--gold2));box-shadow:0 0 40px rgba(255,200,60,.35)}.ehero h2{margin:10px 0 0;font:800 22px Rubik}
 .lhero{text-align:center;padding:14px 0 16px;margin-bottom:8px;background:radial-gradient(70% 90% at 50% 0,rgba(255,210,63,.18),transparent);border-radius:18px}.lbig{font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;display:block;font-size:56px;filter:drop-shadow(0 6px 12px rgba(0,0,0,.5))}.lhero b{display:block;font:800 20px Rubik;margin-top:4px}.lhero small{color:var(--mute);font-size:12.5px}
 @media (prefers-reduced-motion:reduce){.rays,.scr.on{animation:none}}
@@ -270,7 +270,7 @@ function sheetCipher(){seq='';if(S.ci)return openSheet(()=>'<h3>Секретны
 act.mo=v=>{if(v==='x')seq=seq.slice(0,-1);else if(seq.length<40)seq+=v;
  if(seq===TARGET){S.ci=1;const r=Math.max(1e5,perHour());gain(r);closeSheet();toast('Код принят! +'+fmt(r));save();if(scr==='tasks')rTasks();return}refresh()};
 
-function sheetSecretWord(){openSheet(()=>'<h3>Секретное слово</h3><p class="mu">Введи постоянное секретное слово и получи 500 000 000 000 000 хамстеркоинов. Использовать слово можно неограниченное количество раз.</p><input class="secret-input" id="secretWordInput" type="text" maxlength="32" placeholder="Введи секретное слово" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="btn big" data-a="redeemWord">Получить 200 млн</button>')}
+function sheetSecretWord(){openSheet(()=>'<h3>Секретное слово</h3><p class="mu">Введи постоянное секретное слово и ???</p><input class="secret-input" id="secretWordInput" type="text" maxlength="32" placeholder="Введи секретное слово" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="btn big" data-a="redeemWord">Получить награду</button>')}
 act.redeemWord=()=>{const input=$('#secretWordInput'),word=(input?.value||'').trim().toLowerCase();
  if(word!=='podletc1488'){toast('Неверное секретное слово');input?.focus();return}
  gain(500000000000000);save();rates();toast('Секретное слово принято! +'+fmt(500000000000000));if(scr==='tasks')rTasks()};
