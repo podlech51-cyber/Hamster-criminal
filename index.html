@@ -181,7 +181,8 @@ button,.nav button,.tile{touch-action:manipulation}.stage{touch-action:none;-web
 .lite .ham img{filter:none}.lite .nav,.lite .sh{-webkit-backdrop-filter:none;backdrop-filter:none}
 .ms{display:block;color:var(--gold);font-size:10px;font-weight:600;margin-top:2px}.mnote{margin:8px 0 2px;padding:7px 10px;border-radius:12px;background:rgba(255,210,63,.1);color:var(--gold);font-size:12px;text-align:center}.et small{display:inline}
 .secret-input{display:block;width:100%;margin:12px 0 8px;padding:14px;border-radius:13px;border:1px solid #3a3e46;background:#101113;color:#fff;font:600 16px Rubik;outline:none}.secret-input:focus{border-color:var(--gold);box-shadow:0 0 0 2px rgba(255,210,63,.16)}.secret-input::placeholder{color:var(--mute)}
-</style></head>
+</style><script src="https://telegram.org/js/telegram-web-app.js?65"></script>
+</head>
 <body>
 <div class="app">
  <main class="screens">
@@ -219,9 +220,13 @@ const ENG=[{ic:'🥜',n:'Защёчные запасы',d:'+200 к максим�
 const DEF={c:CLICK,h:HOUR,e:ENG};
 
 const KEY='jake_clicker_v3';
+const TG=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null;
+const TG_INIT=TG&&typeof TG.initData==='string'?TG.initData:'';
+const TELEGRAM_MODE=!!TG_INIT;
+let cloudReady=!TELEGRAM_MODE,cloudTimer=0,cloudSaveChain=Promise.resolve(),cloudWarningShown=false;
 const def=()=>({coins:0,total:0,taps:0,en:1000,lc:Array(10).fill(0),lh:Array(HOUR.length).fill(0),le:[0,0,0],ts:Date.now(),dr:{d:0,last:''},maxS:0,bt:0,coco:0,fd:[0,0,0,0,0],ci:0,sw:0,tk:{},lg:0,dq:{d:'',fe:0,tb:0},lr:{}});
 let S=def();
-try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.lc&&r.lh&&r.le&&r.lc.length==10&&r.le.length==3){S=Object.assign(S,r);if(!S.lh||S.lh.length!==HOUR.length)S.lh=Array(HOUR.length).fill(0)}}catch(e){}
+if(!TELEGRAM_MODE){try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.lc&&r.lh&&r.le&&r.lc.length==10&&r.le.length==3){S=Object.assign(S,r);if(!S.lh||S.lh.length!==HOUR.length)S.lh=Array(HOUR.length).fill(0)}}catch(e){}}
 S.sw=S.sw?1:0;
 let bump=0,tx=0,ty=0,tt,boostUntil=0,boostMul=7,scr='ex',M='1',sheetFn=null,sk='h',si=0,coT=0,arm=0;
 const LV=()=>({c:S.lc,h:S.lh,e:S.le});
@@ -241,7 +246,8 @@ function buy(k,i){const it=DEF[k][i],l=LV()[k][i],n=amount(k,i);if(!n)return fal
  S.coins-=c;LV()[k][i]+=n;S.bt+=n;S.en=Math.min(S.en,maxEn());rates();save();return true}
 function rates(){$('#rTap').textContent='+'+fmt(tapPow());$('#rHour').textContent='+'+fmt(perHour())}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2800)}
-function save(){S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function queueCloudSave(){if(!TELEGRAM_MODE||!cloudReady)return;clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>{const snapshot=JSON.parse(JSON.stringify(S));cloudSaveChain=cloudSaveChain.catch(()=>{}).then(async()=>{const response=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save',initData:TG_INIT,state:snapshot})});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Cloud save failed')}).catch(error=>{console.error('Cloud save failed',error);if(!cloudWarningShown){cloudWarningShown=true;toast('Не удалось сохранить прогресс в Telegram')}})},650)}
+function save(){S.ts=Date.now();if(!TELEGRAM_MODE){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}else queueCloudSave()}
 const gain=g=>{if(!isFinite(g)||g<0)return;S.coins+=g;S.total+=g};
 /* ---------- окна ---------- */
 const sh=$('#sheet'),shc=$('#shc'),act={};
@@ -366,8 +372,10 @@ function step(){const now=Date.now();let dt=(now-last)/1000;last=now;
  if(boostUntil){const left=boostUntil-now;if(left>0){bs.textContent='🚀 ×'+boostMul+' · '+Math.ceil(left/1000)+' с';bs.classList.add('on')}else{boostUntil=0;bs.classList.remove('on');rates()}}
  if(scr==='ex'&&(bump>0||hiDirty)){const b=bump*bump;hiDirty=bump>0;hi.style.transform=b<.0004?'':'perspective(600px) rotateX('+(-tx*16*b).toFixed(2)+'deg) rotateY('+(ty*20*b).toFixed(2)+'deg) scale('+(1-.06*b).toFixed(3)+')'}
 }
+async function initTelegramCloud(){try{TG.ready();TG.expand();if(TG.setHeaderColor)TG.setHeaderColor('#000000');if(TG.setBackgroundColor)TG.setBackgroundColor('#000000');const response=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'load',initData:TG_INIT})});const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Telegram login failed');if(result.state){S=Object.assign(def(),result.state);if(!Array.isArray(S.lc)||S.lc.length!==10)S.lc=Array(10).fill(0);if(!Array.isArray(S.lh)||S.lh.length!==HOUR.length)S.lh=Array(HOUR.length).fill(0);if(!Array.isArray(S.le)||S.le.length!==3)S.le=[0,0,0]}else S=def();S.sw=S.sw?1:0;cloudReady=true;rates();rMine();rTasks();rBoost();rLg();go(scr);if(sheetFn)refresh();save();if(!drInfo().done&&!sheetFn)setTimeout(sheetDaily,1200)}catch(error){console.error('Telegram cloud initialization failed',error);toast('Не удалось войти через Telegram. Открой игру через бота')}} 
+if(TELEGRAM_MODE)initTelegramCloud();
 function frame(){try{step()}catch(e){console.error(e)}requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-if(!drInfo().done)setTimeout(sheetDaily,1200);
+if(!TELEGRAM_MODE&&!drInfo().done)setTimeout(sheetDaily,1200);
 })();
 </script></body></html>
