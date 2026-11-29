@@ -250,7 +250,7 @@ function openSheet(fn){sheetFn=fn;shc.innerHTML=html();sh.classList.add('on')}
 function refresh(){if(sheetFn)shc.innerHTML=html()}
 function closeSheet(){sheetFn=null;sh.classList.remove('on')}
 act.close=closeSheet;
-sh.onclick=e=>{if(e.target===sh)return closeSheet();const b=e.target.closest('[data-a]');if(b&&act[b.dataset.a])act[b.dataset.a](b.dataset.v)};
+sh.onclick=e=>{if(e.target===sh)return;const b=e.target.closest('[data-a]');if(b&&act[b.dataset.a])act[b.dataset.a](b.dataset.v)};
 shc.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='secretWordInput'){e.preventDefault();act.redeemWord()}});
 const ft=h=>h<1?Math.max(1,Math.round(h*60))+' мин':h<48?(h<10?h.toFixed(1):Math.round(h))+' ч':(h/24).toFixed(1)+' дн.';
 function sheetItem(k,i){sk=k;si=i;openSheet(()=>{const it=DEF[k][i],l=LV()[k][i],n=amount(k,i),c=costN(it,l,n),hr=k==='h',dv=hr?inc(it,l+n)-inc(it,l):it.v*n,pb=hr?c/dv:c/(dv*regen()*3600);
