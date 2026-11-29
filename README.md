@@ -1,3 +1,16 @@
-# Hamster Criminal
+# Хамстер Криминал
 
-Static browser game. The production site will be deployed on Vercel.
+Статическая веб-игра. Главная страница — `index.html`. Сайт опубликован на Vercel без сборки и серверных функций.
+
+## Публикация
+Production-проект Vercel: `hamster-criminal-site`.
+Публичный адрес: https://hamster-criminal-site-mogg3.vercel.app/
+
+## Изображения
+Оптимизированные изображения игры загружаются из Vercel CDN. Ссылки на них находятся в `index.html`.
+
+## Обновление
+Для обновления исходников создавайте новый production deployment проекта `hamster-criminal-site`.
+
+## Сохранение прогресса
+Игровой прогресс хранится в `localStorage` браузера (`jake_clicker_v2`), а не в облачной базе. Он не синхронизируется автоматически между разными браузерами или устройствами.
