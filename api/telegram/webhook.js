@@ -19,13 +19,13 @@ export default async function handler(req,res){
     if(!message?.chat?.id) return send(res,200,{ok:true});
     const text=typeof message.text==='string'?message.text:'';
     const chatId=message.chat.id;
-    if(/^\\/start(?:@\\w+)?(?:\\s|$)/i.test(text)){
+    if(/^\/start(?:@\w+)?(?:\s|$)/i.test(text)){
       await telegram('sendMessage',{
         chat_id:chatId,
         text:'🐹 Добро пожаловать в «Хамстер Криминал»!\nТвой прогресс будет привязан к Telegram-аккаунту.',
         reply_markup:{inline_keyboard:[[{text:'🎮 Играть',web_app:{url:APP_URL}}]]}
       });
-    }else if(/^\\/help(?:@\\w+)?(?:\\s|$)/i.test(text)){
+    }else if(/^\/help(?:@\w+)?(?:\s|$)/i.test(text)){
       await telegram('sendMessage',{chat_id:chatId,text:'Нажми кнопку «Играть», чтобы открыть игру. Прогресс хранится в твоём Telegram-аккаунте.'});
     }else{
       await telegram('sendMessage',{chat_id:chatId,text:'Чтобы начать играть, нажми кнопку «Играть» ниже.',reply_markup:{inline_keyboard:[[{text:'🎮 Играть',web_app:{url:APP_URL}}]]}});
