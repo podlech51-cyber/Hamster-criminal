@@ -553,51 +553,28 @@ function liquidationPrice(entry,side,lev){
  const maintenance=.0005,move=1/lev-maintenance;
  return side==='long'?entry*Math.max(.000001,1-move):entry*(1+move);
 }
-function liquidateMarketPositions(){
- if(!marketData)return;let changed=false;
- for(const p of S.trades.filter(x=>!x.closedAt)){
-  const c=marketData.coins.find(x=>x.id===p.coinId);if(!c)continue;
-  const liq=p.liquidationPrice||liquidationPrice(p.entry,p.side,p.leverage||1);
-  if((p.side==='long'&&c.price<=liq)||(p.side==='short'&&c.price>=liq)){
-   p.closedAt=Date.now();p.exit=c.price;p.pnl=-p.stake;p.payout=0;p.liquidated=true;changed=true;
-  }
- }
- if(changed){save();toast('⚠️ Позиция ликвидирована · маржа потеряна')}
-}
-function spotBuyMarket(){
+function liquidateMarketPositions(){/* Server evaluates liquidation against the authoritative market price. */}
+async function spotBuyMarket(){
  if(!marketData)return;const amount=Number(tradeInput),coin=marketData.coins.find(x=>x.id===selectedMarketCoin);
  if(!Number.isFinite(amount)||amount<=0){toast('Укажи сумму покупки');return}
  if(amount>S.coins){toast('Не хватает хамстеркоинов');return}
- const qty=amount/coin.price;if(!Number.isFinite(qty)||qty<=0){toast('Некорректное количество монет');return}
- let h=S.marketHoldings.find(x=>x.coinId===coin.id);
- if(!h){h={coinId:coin.id,qty:0,avgEntry:0,updatedAt:Date.now()};S.marketHoldings.push(h)}
- const oldCost=h.qty*h.avgEntry;h.qty+=qty;h.avgEntry=(oldCost+amount)/h.qty;h.updatedAt=Date.now();
- S.coins-=amount;S.marketHistory.push({coinId:coin.id,side:'buy',qty,price:coin.price,total:amount,at:Date.now()});
- save();renderMarket();toast('Куплено '+marketPrice(qty)+' '+coin.symbol)
+ const result=await serverAction('spot_buy',{coinId:coin.id,amount});
+ if(result){renderMarket();toast('Куплено '+marketPrice(result.meta.qty)+' '+coin.symbol)}
 }
-function spotSellMarket(coinId){
- if(!marketData)return;const h=S.marketHoldings.find(x=>x.coinId===coinId&&x.qty>0),coin=marketData.coins.find(x=>x.id===coinId);
- if(!h||!coin)return;
- const qty=h.qty,proceeds=qty*coin.price,pnl=qty*(coin.price-h.avgEntry);
- S.coins+=proceeds;S.marketHistory.push({coinId,side:'sell',qty,price:coin.price,total:proceeds,pnl,at:Date.now()});
- S.marketHoldings=S.marketHoldings.filter(x=>x.coinId!==coinId);
- save();renderMarket();toast('Продано '+marketPrice(qty)+' '+coin.symbol+' · '+(pnl>=0?'+':'')+marketPrice(pnl)+' HAM')
+async function spotSellMarket(coinId){
+ const result=await serverAction('spot_sell',{coinId});
+ if(result){renderMarket();toast('Продано '+marketPrice(result.meta.qty)+' '+coinId.toUpperCase()+' · '+(result.meta.pnl>=0?'+':'')+marketPrice(result.meta.pnl)+' HAM')}
 }
-function openMarketTrade(side){
+async function openMarketTrade(side){
  if(!marketData)return;const amount=Number(tradeInput),coin=marketData.coins.find(x=>x.id===selectedMarketCoin),lev=marketLeverage;
  if(!Number.isFinite(amount)||amount<=0){toast('Укажи маржу сделки');return}
  if(amount>S.coins){toast('Не хватает хамстеркоинов');return}
- const notional=amount*lev,qty=notional/coin.price;
- const pos={id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),coinId:coin.id,coinName:coin.name,side,stake:amount,leverage:lev,notional,qty,entry:coin.price,liquidationPrice:liquidationPrice(coin.price,side,lev),openedAt:Date.now()};
- S.coins-=amount;S.trades.push(pos);
- save();renderMarket();toast((side==='long'?'LONG':'SHORT')+' · '+marketPrice(qty)+' '+coin.symbol+' · ×'+lev)
+ const result=await serverAction('open_futures',{coinId:coin.id,side,stake:amount,leverage:lev});
+ if(result){renderMarket();toast((side==='long'?'LONG':'SHORT')+' · '+marketPrice(result.meta.qty)+' '+coin.symbol+' · ×'+lev)}
 }
-function closeMarketTrade(id){
- const p=S.trades.find(x=>x.id===id&&!x.closedAt);if(!p||!marketData)return;
- const coin=marketData.coins.find(x=>x.id===p.coinId);if(!coin)return;
- const liq=p.liquidationPrice||liquidationPrice(p.entry,p.side,p.leverage||1),hit=(p.side==='long'&&coin.price<=liq)||(p.side==='short'&&coin.price>=liq),move=(coin.price/p.entry-1)*(p.side==='long'?1:-1),pnl=hit?-p.stake:p.stake*(p.leverage||1)*move,payout=hit?0:Math.max(0,p.stake+pnl);
- S.coins+=payout;S.total+=Math.max(0,pnl);p.closedAt=Date.now();p.exit=coin.price;p.pnl=pnl;p.payout=payout;p.liquidated=hit;
- save();rTrading();toast((pnl>=0?'Прибыль +':'Убыток ')+marketPrice(Math.abs(pnl))+' 🐹')
+async function closeMarketTrade(id){
+ const result=await serverAction('close_futures',{id});
+ if(result){rTrading();toast((result.meta.liquidated?'Ликвидация · ':'Закрыто · ')+(result.meta.pnl>=0?'+':'')+marketPrice(result.meta.pnl)+' HAM')}
 }
 setInterval(()=>{if(scr==='trading'&&!document.hidden)loadMarket()},1000);
 const TASKS=[['Первые 100 тапов','🖐️',()=>S.taps,100,500],['1 000 тапов','👆',()=>S.taps,1e3,5e3],['10 000 тапов','💥',()=>S.taps,1e4,1e5],['Купи 10 улучшений','🛒',()=>S.bt,10,1e4],['Купи 50 улучшений','🏬',()=>S.bt,50,5e5],['Заработай 1 млн','💰',()=>S.total,1e6,5e4],['Заработай 1 млрд','🏦',()=>S.total,1e9,5e6],['Поймай 5 золотых семечек','🌻',()=>S.coco,5,1e5],['Достигни лиги «Накопитель»','🐹',()=>S.lg,LGN.indexOf('Накопитель'),25e3],['Достигни лиги «Магнат»','🎩',()=>S.lg,LGN.indexOf('Магнат'),5e6],['Серия входов 7 дней','📅',()=>S.maxS,7,5e5]];
