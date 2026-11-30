@@ -104,7 +104,7 @@ function accrue(s,row,now){
  addCoins(s,income);s.en=Math.min(energyMax(s),s.en+energyRegen(s)*elapsed);
  return elapsed;
 }
-function applyAction(s,row,action,payload,now){
+async function marketPrice(client,coinId){\n const allowed=['homa','seed','nut','gold','moon','crim','burrow','hamx','cheese','diamond','dust','crumb','crown','vault','empire'];\n if(!allowed.includes(coinId))throw new Error('Unknown market asset');\n const r=await client.query('SELECT close FROM hc_market_candles WHERE coin_id=$1 ORDER BY tick DESC LIMIT 1',[coinId]);\n const price=Number(r.rows[0]?.close);if(!(price>0)&&Number.isFinite(price))throw new Error('Market price unavailable');if(!Number.isFinite(price)||price<=0)throw new Error('Market price unavailable');return price;\n}\nasync function liquidatePositions(client,s,now){\n for(const pos of (s.trades||[]).filter(x=>!x.closedAt)){\n  let price;try{price=await marketPrice(client,pos.coinId)}catch{continue}\n  const liq=Number(pos.liquidationPrice),hit=pos.side==='long'?price<=liq:price>=liq;\n  if(hit){pos.closedAt=now;pos.exit=price;pos.pnl=-Number(pos.stake||0);pos.payout=0;pos.liquidated=true;}\n }\n}\nasync function applyAction(s,row,action,payload,now,client){
  let delta=0,meta={};
  if(action==='sync'){
   const elapsed=accrue(s,row,now),asked=Math.floor(clamp(num(payload.tapCount),0,1000));
@@ -156,6 +156,38 @@ function applyAction(s,row,action,payload,now){
    if(s.dq.tb>=3||num(s.boost_until)>now)throw new Error('Turbo unavailable');
    s.dq.tb++;s.boost_mul=5;s.boost_until=now+20000;meta={boostUntil:s.boost_until};
   }
+ }else if(action==='spot_buy'){
+  const coinId=String(payload.coinId||''),amount=num(payload.amount),price=await marketPrice(client,coinId);
+  if(!(amount>0)||amount>s.coins)throw new Error('Not enough coins');
+  const qty=amount/price;if(!Number.isFinite(qty)||qty<=0)throw new Error('Invalid order size');
+  s.marketHoldings=Array.isArray(s.marketHoldings)?s.marketHoldings:[];
+  let holding=s.marketHoldings.find(x=>x.coinId===coinId);
+  if(!holding){holding={coinId,qty:0,avgEntry:0,updatedAt:now};s.marketHoldings.push(holding)}
+  const oldCost=holding.qty*holding.avgEntry;holding.qty+=qty;holding.avgEntry=(oldCost+amount)/holding.qty;holding.updatedAt=now;
+  s.coins-=amount;s.marketHistory=Array.isArray(s.marketHistory)?s.marketHistory:[];
+  s.marketHistory.push({coinId,side:'buy',qty,price,total:amount,at:now});delta=-amount;meta={coinId,qty,price,total:amount};
+ }else if(action==='spot_sell'){
+  const coinId=String(payload.coinId||''),price=await marketPrice(client,coinId);
+  const holdings=Array.isArray(s.marketHoldings)?s.marketHoldings:[],holding=holdings.find(x=>x.coinId===coinId&&x.qty>0);
+  if(!holding)throw new Error('No asset to sell');
+  const qty=holding.qty,proceeds=qty*price,pnl=qty*(price-holding.avgEntry);
+  addCoins(s,proceeds);s.marketHoldings=holdings.filter(x=>x.coinId!==coinId);s.marketHistory=Array.isArray(s.marketHistory)?s.marketHistory:[];
+  s.marketHistory.push({coinId,side:'sell',qty,price,total:proceeds,pnl,at:now});delta=proceeds;meta={coinId,qty,price,proceeds,pnl};
+ }else if(action==='open_futures'){
+  const coinId=String(payload.coinId||''),side=String(payload.side||''),stake=num(payload.stake),leverage=Math.floor(num(payload.leverage,1));
+  if(!['long','short'].includes(side)||![1,2,3,5,10,20,50,100,200,500].includes(leverage))throw new Error('Invalid futures order');
+  if(!(stake>0)||stake>s.coins)throw new Error('Not enough coins');
+  const price=await marketPrice(client,coinId),notional=stake*leverage,qty=notional/price,move=1/leverage-.005;
+  const liquidationPrice=side==='long'?price*Math.max(.000001,1-move):price*(1+move);
+  const pos={id:'f'+now.toString(36)+Math.random().toString(36).slice(2,8),coinId,side,stake,leverage,notional,qty,entry:price,liquidationPrice,openedAt:now};
+  s.coins-=stake;s.trades=Array.isArray(s.trades)?s.trades:[];s.trades.push(pos);delta=-stake;meta={id:pos.id,coinId,side,stake,leverage,qty,entry:price,liquidationPrice};
+ }else if(action==='close_futures'){
+  const id=String(payload.id||''),pos=(s.trades||[]).find(x=>x.id===id&&!x.closedAt);
+  if(!pos)throw new Error('Position not found');
+  const price=await marketPrice(client,pos.coinId),hit=pos.side==='long'?price<=pos.liquidationPrice:price>=pos.liquidationPrice;
+  const move=(price/pos.entry-1)*(pos.side==='long'?1:-1),pnl=hit?-pos.stake:Math.max(-pos.stake,pos.qty*(price-pos.entry)*(pos.side==='long'?1:-1)),payout=hit?0:Math.max(0,pos.stake+pnl);
+  addCoins(s,payout);s.total=Math.min(1e100,s.total+Math.max(0,pnl));pos.closedAt=now;pos.exit=price;pos.pnl=pnl;pos.payout=payout;pos.liquidated=hit;
+  delta=payout;meta={id,price,pnl,payout,liquidated:hit};
  }else throw new Error('Unsupported action');
  s.lg=leagueIndex(s.total);s.ts=now;
  return {delta,meta};
@@ -166,7 +198,7 @@ export default async function handler(req,res){
  try{body=parseBody(req.body);identity=verifyInitData(body.initData)}catch(e){return send(res,401,{ok:false,error:e.message||'Unauthorized'})}
  const action=String(body.action||''),requestId=String(body.requestId||'');
  if(!/^[a-zA-Z0-9_-]{8,100}$/.test(requestId))return send(res,400,{ok:false,error:'Invalid request id'});
- if(!['init','sync','buy','claim_daily','claim_task','claim_league','boost_energy','boost_turbo'].includes(action))return send(res,400,{ok:false,error:'Unsupported action'});
+ if(!['init','sync','buy','claim_daily','claim_task','claim_league','boost_energy','boost_turbo','spot_buy','spot_sell','open_futures','close_futures'].includes(action))return send(res,400,{ok:false,error:'Unsupported action'});
  try{
   await schema();const p=db(),client=await p.connect(),now=Date.now();let response;
   try{
@@ -188,8 +220,8 @@ export default async function handler(req,res){
    }else{
     if(action==='init'){accrue(state,row,now);row.last_sync_ms=now}
     else{
-     const {delta,meta}=applyAction(state,row,action,body.payload||{},now);
-     if(action==='sync')response={ok:true,state,meta,riskScore:row.risk_score||0,serverTime:now};
+     const {delta,meta}=await applyAction(state,row,action,body.payload||{},now,client);
+     if(action==='sync'){await liquidatePositions(client,state,now);response={ok:true,state,meta,riskScore:row.risk_score||0,serverTime:now};}
      else response={ok:true,state,meta,serverTime:now};
      if(action!=='sync'||meta.acceptedTaps>0)await client.query('INSERT INTO hc_game_ledger(user_id,action,delta_coins,details) VALUES($1,$2,$3,$4::jsonb)',[identity.id,action,delta,JSON.stringify(meta)]);
     }
@@ -204,7 +236,7 @@ export default async function handler(req,res){
   return send(res,200,response);
  }catch(error){
   const msg=String(error?.message||'');
-  const status=error?.status===429?429:(/already|not completed|not unlocked|maxed|Not enough|exhausted|unavailable|Unknown|limit reached/i.test(msg)?409:503);
+  const status=error?.status===429?429:(/already|not completed|not unlocked|maxed|Not enough|exhausted|unavailable|Unknown|limit reached|No asset|Position not found|Invalid order|Market price/i.test(msg)?409:503);
   if(status===503)console.error('Game API error:',msg);
   return send(res,status,{ok:false,error:status===429?'Слишком много запросов':status===409?msg:'Game service temporarily unavailable'});
  }
