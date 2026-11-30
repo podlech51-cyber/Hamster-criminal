@@ -367,7 +367,7 @@ function renderMarket(){
 async function loadMarket(){
  if(marketLoading)return;marketLoading=true;marketError='';
  try{const r=await fetch('/api/market?coin='+encodeURIComponent(selectedMarketCoin)+'&range='+encodeURIComponent(marketRange),{cache:'no-store',headers:{'Accept':'application/json'}});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||'Биржа недоступна');marketData=d;if(scr==='trading')renderMarket()}
- catch(e){marketError='Не удалось получить котировки. Попробуй обновить биржу.';if(scr==='invest'&&exchangeTab==='trade')renderMarket()}
+ catch(e){marketError='Не удалось получить котировки. Попробуй обновить биржу.';if(scr==='trading')renderMarket()}
  finally{marketLoading=false}
 }
 function openMarketTrade(side){
@@ -375,14 +375,14 @@ function openMarketTrade(side){
  if(!Number.isFinite(amount)||amount<=0){toast('Укажи сумму сделки');return}
  if(amount>S.coins){toast('Не хватает хамстеркоинов');return}
  S.coins-=amount;S.trades.push({id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),coinId:coin.id,coinName:coin.name,side,stake:amount,entry:coin.price,openedAt:Date.now()});
- save();rInvest();toast((side==='long'?'ЛОНГ':'ШОРТ')+' открыт: '+fmt(amount)+' 🐹')
+ save();rTrading();toast((side==='long'?'ЛОНГ':'ШОРТ')+' открыт: '+fmt(amount)+' 🐹')
 }
 function closeMarketTrade(id){
  const p=S.trades.find(x=>x.id===id&&!x.closedAt);if(!p||!marketData)return;
  const coin=marketData.coins.find(x=>x.id===p.coinId);if(!coin)return;
  const move=(coin.price/p.entry-1)*(p.side==='long'?1:-1),pnl=p.stake*move,payout=Math.max(0,p.stake+pnl);
  S.coins+=payout;S.total+=Math.max(0,pnl);p.closedAt=Date.now();p.exit=coin.price;p.pnl=pnl;p.payout=payout;
- save();rInvest();toast((pnl>=0?'Прибыль +':'Убыток ')+fmt(Math.abs(pnl))+' 🐹')
+ save();rTrading();toast((pnl>=0?'Прибыль +':'Убыток ')+fmt(Math.abs(pnl))+' 🐹')
 }
 setInterval(()=>{if(scr==='invest'&&exchangeTab==='trade'&&!document.hidden)loadMarket()},15000);
 const TASKS=[['Первые 100 тапов','🖐️',()=>S.taps,100,500],['1 000 тапов','👆',()=>S.taps,1e3,5e3],['10 000 тапов','💥',()=>S.taps,1e4,1e5],['Купи 10 улучшений','🛒',()=>S.bt,10,1e4],['Купи 50 улучшений','🏬',()=>S.bt,50,5e5],['Заработай 1 млн','💰',()=>S.total,1e6,5e4],['Заработай 1 млрд','🏦',()=>S.total,1e9,5e6],['Поймай 5 золотых семечек','🌻',()=>S.coco,5,1e5],['Достигни лиги «Накопитель»','🐹',()=>S.lg,LGN.indexOf('Накопитель'),25e3],['Достигни лиги «Магнат»','🎩',()=>S.lg,LGN.indexOf('Магнат'),5e6],['Серия входов 7 дней','📅',()=>S.maxS,7,5e5]];
