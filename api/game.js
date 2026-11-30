@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Pool, neonConfig } from '@neondatabase/serverless';
 import ws from 'ws';
 import { CLICK, HOUR, ENG, LGT, LGN, TASKS, DAILY_FIXED, DAILY_MULT, CIPHER_TARGET } from '../lib/game-config.js';
@@ -107,6 +107,8 @@ async function ensureSchema(client){
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS request_count INTEGER NOT NULL DEFAULT 0');
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_window_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_count INTEGER NOT NULL DEFAULT 0');
+  await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_tokens DOUBLE PRECISION NOT NULL DEFAULT 8');
+  await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_refill_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS last_coco_at TIMESTAMPTZ');
   await client.query(\`CREATE TABLE IF NOT EXISTS hamster_action_log (
     telegram_id TEXT NOT NULL,
@@ -123,9 +125,11 @@ function applyAction(s,action,payload,row,now){
   else if(action==='tap'){
     const count=Number(payload.count);
     if(!Number.isInteger(count)||count<1||count>5)throw Object.assign(new Error('Invalid tap batch'),{status:400});
-    const windowAt=new Date(row.tap_window_at).getTime();
-    if(now-windowAt>=1000){row.tap_window_at=new Date(now);row.tap_count=0}
-    if(row.tap_count+count>12)throw Object.assign(new Error('Слишком быстрые клики. Попробуй чуть медленнее.'),{status:429});
+    const refillAt=new Date(row.tap_refill_at).getTime();
+    row.tap_tokens=Math.min(8,Math.max(0,Number(row.tap_tokens)||0)+Math.max(0,now-refillAt)/1000*8);
+    row.tap_refill_at=new Date(now);
+    if(row.tap_tokens+1e-9<count)throw Object.assign(new Error('Слишком быстрые клики. Попробуй чуть медленнее.'),{status:429});
+    row.tap_tokens-=count;
     row.tap_count+=count;
     let accepted=0;
     for(let i=0;i<count;i++){
@@ -179,7 +183,7 @@ function applyAction(s,action,payload,row,now){
     q.tb++;s.boostMul=5;s.boostUntil=now+20000;message='Турбо! 20 секунд ×5';
   }else if(action==='coco'){
     const last=row.last_coco_at?new Date(row.last_coco_at).getTime():0;
-    if(last&&now-last<35000)throw Object.assign(new Error('Семечко пока не появилось'),{status:429});
+    if(last&&now-last<45000)throw Object.assign(new Error('Семечко пока не появилось'),{status:429});
     row.last_coco_at=new Date(now);s.coco++;
     if(Math.random()<.55){s.boostMul=7;s.boostUntil=now+15000;message='Хомячий кураж! 15 секунд клик ×7 и энергия не тратится'}
     else{reward=Math.max(perHour(s)*.15,tapPower(s,now)*100);gain(s,reward);message='Золотая находка: +'+Math.floor(reward).toLocaleString('ru-RU')}
@@ -205,6 +209,7 @@ export default async function handler(req,res){
     const body=typeof req.body==='string'?JSON.parse(req.body):(req.body||{});
     const user=validateInitData(body.initData),action=String(body.action||'');
     if(!['load','tick','tap','buy','daily','findLetter','solveCipher','task','energy','turbo','coco','league','leagueAll'].includes(action))return send(res,400,{ok:false,error:'Unknown action'});
+    if(JSON.stringify(body).length>16000)return send(res,413,{ok:false,error:'Request too large'});
     const requestId=String(body.requestId||'');
     if(!['load','tick'].includes(action)&&! /^[A-Za-z0-9_-]{16,80}$/.test(requestId))return send(res,400,{ok:false,error:'Missing request id'});
     pool=dbPool();client=await pool.connect();
@@ -226,8 +231,8 @@ export default async function handler(req,res){
     state.ts=now;
     const response={ok:true,state,message:outcome.message||'',reward:outcome.reward||0};
     await client.query(\`UPDATE hamster_players SET username=$2,first_name=$3,state=$4::jsonb,last_seen=NOW(),
-      request_window_at=$5,request_count=$6,tap_window_at=$7,tap_count=$8,last_coco_at=$9,updated_at=NOW()
-      WHERE telegram_id=$1\`,[user.id,user.username,user.firstName,JSON.stringify(state),row.request_window_at,row.request_count,row.tap_window_at,row.tap_count,row.last_coco_at]);
+      request_window_at=$5,request_count=$6,tap_window_at=$7,tap_count=$8,last_coco_at=$9,tap_tokens=$10,tap_refill_at=$11,updated_at=NOW()
+      WHERE telegram_id=$1\`,[user.id,user.username,user.firstName,JSON.stringify(state),row.request_window_at,row.request_count,row.tap_window_at,row.tap_count,row.last_coco_at,row.tap_tokens,row.tap_refill_at]);
     if(requestId)await client.query('INSERT INTO hamster_action_log (telegram_id,request_id,response) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING',[user.id,requestId,JSON.stringify(response)]);
     await client.query('COMMIT');
     return send(res,200,response);
