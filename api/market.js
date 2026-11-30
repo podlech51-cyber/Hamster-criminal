@@ -169,7 +169,7 @@ async function advanceMarket(query={}){
   }finally{
     client.release();
   }
-  const hist=await p.query('SELECT tick,coin_id,open,high,low,close,volume,event FROM hc_market_candles WHERE tick >= $1 ORDER BY tick ASC, coin_id ASC',[state.tick-CHART_TICKS+1]);
+  const hist=await p.query('SELECT tick,coin_id,open,high,low,close,volume,event FROM hc_market_candles WHERE tick >= $1 ORDER BY tick ASC, coin_id ASC',[state.tick-60]);
   const hour=await p.query('SELECT DISTINCT ON (coin_id) coin_id,close FROM hc_market_candles WHERE tick <= $1 ORDER BY coin_id,tick DESC',[state.tick-3600]);
   const hourMap=Object.fromEntries(hour.rows.map(r=>[r.coin_id,Number(r.close)]));
   const candles=Object.fromEntries(COINS.map(c=>[c.id,[]]));
