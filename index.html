@@ -390,7 +390,7 @@ act.mo=v=>{if(v==='x')seq=seq.slice(0,-1);else if(seq.length<40)seq+=v;
 
 function found(k){if(!S.fd[k]){S.fd[k]=1;paintSpots();toast('Найден секретный знак №'+(k+1));save()}else toast('Знак уже найден')}
 $$( '.spot' ).forEach(b=>b.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();found(+b.dataset.k)}));
-function sheetSettings(){openSheet(()=>'<h3>Настройки</h3><p class="mu">Прогресс хранится в этом браузере.</p><button class="btn big off" data-a="reset">'+(arm?'Точно сбросить? Нажми ещё раз':'Сбросить прогресс')+'</button>')}
+function sheetSettings(){openSheet(()=>'<h3>Настройки</h3><p class="mu">Прогресс привязан к Telegram-аккаунту и сохраняется на защищённом сервере.</p><p class="mu">Изменение данных на устройстве не изменяет серверный баланс.</p>')}
 act.reset=()=>{if(!arm){arm=1;refresh();setTimeout(()=>{arm=0;refresh()},3500)}else{arm=0;try{localStorage.removeItem(KEY)}catch(x){}S=def();rates();closeSheet();go(scr);toast('Прогресс сброшен')}};
 /* ---------- экраны ---------- */
 let mc=0,tiles=[];
