@@ -324,7 +324,7 @@ function rInvest(){
   const side=e.target.closest('[data-side]');if(side){openMarketTrade(side.dataset.side);return}
   const close=e.target.closest('[data-close-trade]');if(close){closeMarketTrade(close.dataset.closeTrade);return}
  };
- el.oninput=e=>{if(e.target.id==='marketStake')tradeInput=e.target.value};
+ el.oninput=e=>{if(e.target.id==='marketStake'){tradeInput=e.target.value;const disabled=!Number.isFinite(Number(tradeInput))||Number(tradeInput)<=0||Number(tradeInput)>S.coins;el.querySelectorAll('[data-side]').forEach(b=>b.disabled=disabled)}};
 }
 function renderInvestUpgrades(){
  const el=$('#exchange-content'),cat=ICATS[ic],ids=cat.ranges.flatMap(([a,b])=>Array.from({length:b-a},(_,j)=>a+j));
