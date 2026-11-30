@@ -374,7 +374,7 @@ function marketPrice(v){
  if(n<1e-4)return sign+n.toFixed(12);
  if(n<0.01)return sign+n.toFixed(10);
  if(n<1)return sign+n.toFixed(8);
- if(n<1000)return sign+n.toFixed(4).replace(/\\.?0+$/,'');
+ if(n<1000)return sign+n.toFixed(4).replace(/\.?0+$/,'');
  if(n<1e6)return sign+n.toLocaleString('ru-RU',{maximumFractionDigits:2});
  return sign+fmt(n)
 }
