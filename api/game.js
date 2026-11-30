@@ -114,8 +114,7 @@ function applyAction(s,row,action,payload,now){
   const allowed=Math.min(asked,Math.floor(tokens),boostActive?asked:Math.floor(s.en));
   tokens-=allowed;
   if(asked>allowed)row.risk_score=(row.risk_score||0)+Math.min(5,asked-allowed);
-  const boostUntil=num(payload.boostUntil); // ignored: boosts are server-owned
-  const boostActive=num(s.boost_until)>now;
+  // Boost status is stored and checked only on the server.
   const tapGain=tapPower(s)*(boostActive?(num(s.boost_mul,1)):1)*allowed;
   addCoins(s,tapGain);s.taps+=allowed;if(!boostActive)s.en=Math.max(0,s.en-allowed);
   row.tap_tokens=tokens;row.tap_refill_ms=now;row.last_sync_ms=now;
