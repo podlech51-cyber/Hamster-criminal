@@ -106,7 +106,7 @@ function advanceCoin(c,tick){
   const volume=Math.round(rand(250,25000)*(1+Math.abs(close/open-1)*80)*cfg.vol);
   return {tick,coin_id:c.id,open,high,low,close,volume,event:event||null};
 }
-async function advanceMarket(){
+async function advanceMarket(query={}){
   const p=getPool();
   const targetTick=Math.floor(Date.now()/TICK_MS);
   const seed=initialState(targetTick);
@@ -149,8 +149,8 @@ async function advanceMarket(){
     const change1h=(c.price/previous-1)*100;
     return {...COINS.find(x=>x.id===c.id),price:c.price,change1h,trend:c.regime,event:(candles[c.id].at(-1)?.event)||''};
   });
-  const requestedCoin=COINS.some(c=>c.id===String(req.query?.coin||''))?String(req.query.coin):COINS[0].id;
-  const requestedRange=({ '1h':240, '6h':1440, '24h':HISTORY_TICKS })[String(req.query?.range||'1h')]?String(req.query.range):'1h';
+  const requestedCoin=COINS.some(c=>c.id===String(query?.coin||''))?String(query.coin):COINS[0].id;
+  const requestedRange=({ '1h':240, '6h':1440, '24h':HISTORY_TICKS })[String(query?.range||'1h')]?String(req.query.range):'1h';
   const rangeTicks=({ '1h':240, '6h':1440, '24h':HISTORY_TICKS })[requestedRange];
   const rawChart=await p.query('SELECT tick,open,high,low,close,volume,event FROM hc_market_candles WHERE coin_id=$1 AND tick >= $2 ORDER BY tick ASC',[requestedCoin,state.tick-rangeTicks+1]);
   const chartRows=rawChart.rows.map(r=>({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
@@ -168,7 +168,7 @@ export default async function handler(req,res){
   if(req.method!=='GET') return send(res,405,{ok:false,error:'Method not allowed'});
   try{
     await ensureSchema();
-    const market=await advanceMarket();
+    const market=await advanceMarket(req.query||{});
     return send(res,200,market);
   }catch(error){
     console.error('Market API error:',error?.message||error);
