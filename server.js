@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, createHmac } from 'node:crypto';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 10000);
@@ -20,6 +20,10 @@ function json(res, status, data) {
     'X-Content-Type-Options': 'nosniff'
   });
   res.end(body);
+}
+function webhookSecret() {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  return token ? createHmac('sha256', token).update('hamster-criminal-webhook-v1').digest('hex') : '';
 }
 function safeEqual(a, b) {
   const x = Buffer.from(String(a || ''));
@@ -95,12 +99,12 @@ async function proxyMarket(req, res, url) {
 }
 async function setupTelegram(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'POST') return json(res, 405, { ok: false, error: 'Method not allowed' });
-  if (!safeEqual(process.env.TELEGRAM_SETUP_KEY, url.searchParams.get('key') || req.headers['x-setup-key'])) {
+  if (!safeEqual(webhookSecret(), url.searchParams.get('key') || req.headers['x-setup-key'])) {
     return json(res, 403, { ok: false, error: 'Forbidden' });
   }
   try {
-    const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-    if (!secret) throw new Error('TELEGRAM_WEBHOOK_SECRET is missing');
+    const secret = webhookSecret();
+    if (!secret) throw new Error('TELEGRAM_BOT_TOKEN is missing');
     if (!APP_ORIGIN) throw new Error('APP_ORIGIN is missing');
     const bot = await telegram('getMe', {});
     const webhookUrl = APP_ORIGIN + '/api/telegram/webhook';
@@ -118,7 +122,7 @@ async function setupTelegram(req, res, url) {
 async function telegramWebhook(req, res) {
   if (req.method === 'GET') return json(res, 200, { ok: true, endpoint: 'telegram-webhook', appUrl: APP_URL });
   if (req.method !== 'POST') return json(res, 405, { ok: false });
-  if (!safeEqual(process.env.TELEGRAM_WEBHOOK_SECRET, req.headers['x-telegram-bot-api-secret-token'])) {
+  if (!safeEqual(webhookSecret(), req.headers['x-telegram-bot-api-secret-token'])) {
     return json(res, 401, { ok: false });
   }
   try {
@@ -186,4 +190,20 @@ const server = http.createServer(async (req, res) => {
     else res.destroy();
   }
 });
-server.listen(PORT, '0.0.0.0', () => console.log('Hamster Criminal listening on ' + PORT));
+server.listen(PORT, '0.0.0.0', async () => {
+  console.log('Hamster Criminal listening on ' + PORT);
+  if (!process.env.TELEGRAM_BOT_TOKEN) {
+    console.warn('Telegram bot token is not configured yet; add TELEGRAM_BOT_TOKEN in Render Environment.');
+    return;
+  }
+  try {
+    if (!APP_ORIGIN) throw new Error('Render external URL is not available yet');
+    const webhookUrl = APP_ORIGIN + '/api/telegram/webhook';
+    await telegram('setWebhook', { url: webhookUrl, secret_token: webhookSecret(), allowed_updates: ['message'], drop_pending_updates: false });
+    await telegram('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Играть', web_app: { url: APP_URL } } });
+    await telegram('setMyCommands', { commands: [{ command: 'start', description: 'Открыть игру' }, { command: 'help', description: 'Помощь' }] });
+    console.log('Telegram bot connected; webhook and Mini App menu configured:', webhookUrl);
+  } catch (error) {
+    console.error('Telegram auto-setup failed:', error.message);
+  }
+});
