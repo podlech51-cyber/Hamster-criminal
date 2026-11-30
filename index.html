@@ -317,7 +317,7 @@ function fx(txt,x,y,no){const f=$('#fx');while(f.children.length>26)f.firstChild
 const st=$('#stage');
 function burst(x,y){if(document.body.classList.contains('lite')||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const f=$('#fx');if(f.children.length>22)return;for(let i=0;i<3;i++){const s=document.createElement('i'),a=Math.random()*6.28,d=40+Math.random()*50;s.className='pt';s.textContent=i%2?'🪙':'💵';s.style.left=x+'px';s.style.top=y+'px';s.style.setProperty('--dx',Math.cos(a)*d+'px');s.style.setProperty('--dy',(Math.sin(a)*d-30)+'px');s.onanimationend=()=>s.remove();f.appendChild(s)}}
 let pendingTapCount=0,pendingTapTimer=null,pendingTapSending=false;
-function enqueueTap(){pendingTapCount++;if(pendingTapCount>=5)flushTapBatch();else if(!pendingTapTimer)pendingTapTimer=setTimeout(flushTapBatch,625)}
+function enqueueTap(){pendingTapCount++;if(pendingTapCount>=5)flushTapBatch();else if(!pendingTapTimer)pendingTapTimer=setTimeout(flushTapBatch,1000)}
 async function flushTapBatch(){if(pendingTapTimer){clearTimeout(pendingTapTimer);pendingTapTimer=null}if(pendingTapSending||pendingTapCount<1)return;pendingTapSending=true;const count=Math.min(5,pendingTapCount);pendingTapCount-=count;await serverAction('tap',{count});pendingTapSending=false;if(pendingTapCount>0)pendingTapTimer=setTimeout(flushTapBatch,180)}
 function tap(cx,cy){const r=st.getBoundingClientRect(),x=cx-r.left,y=cy-r.top,p=tapPow();enqueueTap();bump=1;tx=y/r.height-.5;ty=x/r.width-.5;fx('+'+fmt(p),x,y);burst(x,y);try{navigator.vibrate&&navigator.vibrate(6)}catch(e){}}
 st.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;e.preventDefault();tap(e.clientX,e.clientY)});

@@ -131,7 +131,7 @@ function applyAction(s,action,payload,row,now){
     const count=Number(payload.count);
     if(!Number.isInteger(count)||count<1||count>5)throw Object.assign(new Error('Invalid tap batch'),{status:400});
     const refillAt=new Date(row.tap_refill_at).getTime();
-    row.tap_tokens=Math.min(8,Math.max(0,Number(row.tap_tokens)||0)+Math.max(0,now-refillAt)/1000*8);
+    row.tap_tokens=Math.min(5,Math.max(0,Number(row.tap_tokens)||0)+Math.max(0,now-refillAt)/1000*5);
     row.tap_refill_at=new Date(now);
     if(row.tap_tokens+1e-9<count)throw Object.assign(new Error('Слишком быстрые клики. Попробуй чуть медленнее.'),{status:429});
     row.tap_tokens-=count;
