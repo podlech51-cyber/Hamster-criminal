@@ -97,7 +97,7 @@ function leagueReward(i){const mult=i===LGN-1?5:i===15?3:i%5===0?2:1;return i?ni
 function taskDefs(){return [
  {value:s=>s.taps,target:100,reward:500},{value:s=>s.taps,target:1000,reward:5000},{value:s=>s.taps,target:10000,reward:100000},
  {value:s=>s.bt,target:10,reward:10000},{value:s=>s.bt,target:50,reward:500000},{value:s=>s.total,target:1e6,reward:50000},
- {value:s=>s.total,target:1e9,reward:5e6},{value:s=>s.coco,target:5,reward:1e5},{value:s=>s.lg,target:4,reward:25000},
+ {value:s=>s.total,target:1e9,reward:5e6},{value:s=>s.taps,target:5e4,reward:1e5},{value:s=>s.lg,target:4,reward:25000},
  {value:s=>s.lg,target:12,reward:5e6},{value:s=>s.maxS,target:7,reward:5e5}
 ]}
 function addCoins(s,g){if(!Number.isFinite(g)||g<0)throw new Error('Invalid reward');s.coins=Math.min(1e100,s.coins+g);s.total=Math.min(1e100,s.total+g)}
