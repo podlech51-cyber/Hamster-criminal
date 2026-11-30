@@ -49,7 +49,7 @@ function verifyInitData(initData){
  if(!token||typeof initData!=='string'||!initData||initData.length>8192)throw new Error('Telegram authorization required');
  const params=new URLSearchParams(initData),hash=params.get('hash');if(!hash||!/^[a-f0-9]{64}$/i.test(hash))throw new Error('Invalid Telegram signature');
  params.delete('hash');params.delete('signature');
- const check=[...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>k+'='+v).join('\n');
+ const check=[...params.entries()].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([k,v])=>k+'='+v).join('\n');
  const secret=createHmac('sha256','WebAppData').update(token).digest();
  const expected=createHmac('sha256',secret).update(check).digest();
  const supplied=Buffer.from(hash,'hex');if(supplied.length!==expected.length||!timingSafeEqual(supplied,expected))throw new Error('Invalid Telegram signature');
