@@ -139,7 +139,7 @@ async function advanceMarket(query={}){
     const known=new Set(state.coins.map(c=>c.id));
     for(const cfg of COINS){if(!known.has(cfg.id))state.coins.push({id:cfg.id,price:cfg.start,trend:0,regime:'sideways',regimeUntil:state.tick+int(20,80),anchor:cfg.start,vol:cfg.vol});}
     // Avoid a huge catch-up transaction after a long idle period; preserve current prices and resume with fresh live candles.
-    if(targetTick-state.tick>3600) state.tick=targetTick-CHART_TICKS;
+    if(targetTick-state.tick>300) state.tick=targetTick-CHART_TICKS;
     const end=Math.min(targetTick,state.tick+HISTORY_TICKS);
     const rows=[];
     for(let tick=state.tick+1;tick<=end;tick++){
