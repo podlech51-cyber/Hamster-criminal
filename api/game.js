@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Pool, neonConfig } from '@neondatabase/serverless';
-import { CLICK, HOUR, ENG } from './game-data.js';
+import { CLICK, HOUR, ENG } from '../lib/game-data.js';
 
 const MAX_TPS=12, TOKEN_CAP=24, OFFLINE_HOURS_BASE=2, MAX_LEVEL=1000000;
 let pool, schemaPromise;
