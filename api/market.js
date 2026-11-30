@@ -236,17 +236,14 @@ export default async function handler(req,res){
   const validTimeframes=['1s','1m','15m','1h','1d'];
   const requestedRange=validTimeframes.includes(timeframe)?timeframe:'1s';
   const tfSeconds=({'1s':1,'1m':60,'15m':900,'1h':3600,'1d':86400})[requestedRange];
-  const rangeTicks=({'1s':240,'1m':14400,'15m':86400,'1h':86400,'1d':86400})[requestedRange];
-  const rawChart=await p.query('SELECT tick,open,high,low,close,volume,event FROM hc_market_candles WHERE coin_id=$1 AND tick >= $2 ORDER BY tick ASC',[requestedCoin,state.tick-rangeTicks+1]);
-  const chartRows=rawChart.rows.map(r=>({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
-  const buckets=new Map();
-  for(const candle of chartRows){
-    const bucket=Math.floor(candle.t/tfSeconds);
-    const prior=buckets.get(bucket);
-    if(!prior)buckets.set(bucket,{t:candle.t,o:candle.o,h:candle.h,l:candle.l,c:candle.c,v:candle.v,event:candle.event});
-    else{prior.t=candle.t;prior.h=Math.max(prior.h,candle.h);prior.l=Math.min(prior.l,candle.l);prior.c=candle.c;prior.v+=candle.v;if(candle.event)prior.event=prior.event?prior.event+' · '+candle.event:candle.event;}
+  let selectedCandles=[];
+  if(requestedRange==='1s'){
+    const rawChart=await p.query('SELECT tick,open,high,low,close,volume,event FROM hc_market_candles WHERE coin_id=$1 ORDER BY tick DESC LIMIT 240',[requestedCoin]);
+    selectedCandles=rawChart.rows.reverse().map(r=>({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
+  }else{
+    const rawChart=await p.query('SELECT bucket,open,high,low,close,volume,event FROM hc_market_ohlc WHERE timeframe=$1 AND coin_id=$2 ORDER BY bucket DESC LIMIT 240',[requestedRange,requestedCoin]);
+    selectedCandles=rawChart.rows.reverse().map(r=>({t:Number(r.bucket),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
   }
-  const selectedCandles=Array.from(buckets.values());
   return {ok:true,tick:state.tick,serverTime:Date.now(),tickSeconds:TICK_MS/1000,coins,candles,selectedCoin:requestedCoin,range:requestedRange,selectedCandles};
 }
 function send(res,status,data){
