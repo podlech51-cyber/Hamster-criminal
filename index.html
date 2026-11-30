@@ -334,7 +334,7 @@ function rTrading(){
   const side=e.target.closest('[data-side]');if(side){openMarketTrade(side.dataset.side);return}
   const close=e.target.closest('[data-close-trade]');if(close){closeMarketTrade(close.dataset.closeTrade);return}
  };
- el.oninput=e=>{if(e.target.id==='marketStake'){tradeInput=e.target.value;const amount=Number(tradeInput),disabled=!Number.isFinite(amount)||amount<=0||amount>S.coins;el.querySelectorAll('[data-side]').forEach(b=>b.disabled=disabled);const n=$('#marketNotional');if(n)n.textContent=marketPrice(Math.max(0,amount)*marketLeverage);const c=marketData?.coins.find(x=>x.id===selectedMarketCoin);const l=$('#marketLiqLong'),s=$('#marketLiqShort');if(c&&l&&s){l.textContent=marketPrice(c.price*(1-1/marketLeverage+.005));s.textContent=marketPrice(c.price*(1+1/marketLeverage-.005))}}};
+ el.oninput=e=>{if(e.target.id==='marketStake'){tradeInput=e.target.value;const amount=Number(tradeInput),disabled=!Number.isFinite(amount)||amount<=0||amount>S.coins;el.querySelectorAll('[data-side]').forEach(b=>b.disabled=disabled);const n=$('#marketNotional');if(n)n.textContent=marketPrice(Math.max(0,amount)*marketLeverage);const c=marketData?.coins.find(x=>x.id===selectedMarketCoin);const l=$('#marketLiqLong'),s=$('#marketLiqShort');if(c&&l&&s){l.textContent=marketPrice(c.price*(1-1/marketLeverage+.0005));s.textContent=marketPrice(c.price*(1+1/marketLeverage-.0005))}}};
 }
 function renderInvestUpgrades(){
  const el=$('#exchange-content'),cat=ICATS[ic],ids=cat.ranges.flatMap(([a,b])=>Array.from({length:b-a},(_,j)=>a+j));
@@ -391,7 +391,7 @@ async function loadMarket(){
  finally{marketLoading=false}
 }
 function liquidationPrice(entry,side,lev){
- const maintenance=.005,move=1/lev-maintenance;
+ const maintenance=.0005,move=1/lev-maintenance;
  return side==='long'?entry*Math.max(.000001,1-move):entry*(1+move);
 }
 function liquidateMarketPositions(){
