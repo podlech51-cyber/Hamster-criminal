@@ -256,7 +256,7 @@ function openSheet(fn){sheetFn=fn;shc.innerHTML=html();sh.classList.add('on')}
 function refresh(){if(sheetFn)shc.innerHTML=html()}
 function closeSheet(){sheetFn=null;sh.classList.remove('on')}
 act.close=closeSheet;
-sh.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;if(e.target===sh){closeSheet();return}const b=e.target.closest('[data-a]');if(b){e.preventDefault();const fn=act[b.dataset.a];if(fn)fn(b.dataset.v)}});
+sh.onclick=e=>{if(e.target===sh)return;const b=e.target.closest('[data-a]');if(b&&act[b.dataset.a])act[b.dataset.a](b.dataset.v)};
 
 const ft=h=>h<1?Math.max(1,Math.round(h*60))+' мин':h<48?(h<10?h.toFixed(1):Math.round(h))+' ч':(h/24).toFixed(1)+' дн.';
 function sheetItem(k,i){sk=k;si=i;openSheet(()=>{const it=DEF[k][i],l=LV()[k][i],n=amount(k,i),c=costN(it,l,n),hr=k==='h',dv=hr?inc(it,l+n)-inc(it,l):it.v*n,pb=hr?c/dv:c/(dv*regen()*3600);
@@ -282,37 +282,37 @@ function sheetSettings(){openSheet(()=>'<h3>Настройки</h3><p class="mu"
 /* ---------- экраны ---------- */
 let mc=0,tiles=[];
 function go(s){scr=s;$$('.scr').forEach(e=>e.classList.toggle('on',e.id==='s-'+s));$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));({mine:rMine,tasks:rTasks,boost:rBoost,lg:rLg})[s]?.()}
-$('.nav').addEventListener('pointerdown',e=>{if(!e.isTrusted)return;const b=e.target.closest('button[data-s]');if(b){e.preventDefault();go(b.dataset.s)}});$('#bbtn').addEventListener('pointerdown',e=>{if(e.isTrusted){e.preventDefault();go('boost')}});$('#gear').addEventListener('pointerdown',e=>{if(e.isTrusted){e.preventDefault();sheetSettings()}});$('#lgBtn').addEventListener('pointerdown',e=>{if(e.isTrusted){e.preventDefault();go('lg')}});
+$('.nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.s)};$('#bbtn').onclick=()=>go('boost');$('#gear').onclick=sheetSettings;$('#lgBtn').onclick=()=>go('lg');
 const CATS=HRANGE.map(r=>[r[0],'h',r[1],r[2]]).concat([['Сила лапок','c',0,10]]);
 const balHead=(l,v)=>'<div class="bh"><div class="bhl"><span class="coin sm">🐹</span><b class="balv">'+fmt(Math.floor(S.coins))+'</b></div><div class="bhr"><small>'+l+'</small><b><em class="mc">🐹</em>'+v+'</b></div></div>';
 function rMine(){const el=$('#s-mine'),[nm,k,a,e]=CATS[mc];
  el.innerHTML=balHead('Прибыль в час','+'+fmt(perHour()))+'<div class="pills">'+CATS.map((c,j)=>'<button data-t="'+j+'" class="'+(j===mc?'on':'')+'">'+c[0]+'</button>').join('')+'</div><div class="grid" id="grid"></div>';
  const g=$('#grid');tiles=[];for(let i=a;i<e;i++){const it=DEF[k][i],l=LV()[k][i],b=document.createElement('button');b.className='tile';
   b.innerHTML='<div class="th"><span class="ti">'+it.ic+'</span><b>'+it.n+'</b></div><div class="tp"><small>'+(k==='h'?'Прибыль в час':'За клик')+'</small><span class="pv"><em class="mc">🐹</em>+'+fmt(it.v)+'</span>'+(it.m?'<span class="ms">'+(l>=it.ml?'✨ усилено ×1,5':'⭐ ×1,5 на '+it.ml+' ур.')+'</span>':'')+'</div><div class="tf"><span class="lv">ур. '+l+'</span><span class="p"><em class="mc">🐹</em>'+fmt(it.b*Math.pow(it.g,l))+'</span></div>';
-  b.addEventListener('pointerdown',e=>{if(e.isTrusted){e.preventDefault();sheetItem(k,i)}});g.appendChild(b);tiles.push([b,k,i])}
- el.querySelector('.pills').addEventListener('pointerdown',ev=>{if(!ev.isTrusted)return;const b=ev.target.closest('button');if(b){ev.preventDefault();mc=+b.dataset.t;rMine()}})}
+  b.onclick=()=>sheetItem(k,i);g.appendChild(b);tiles.push([b,k,i])}
+ el.querySelector('.pills').onclick=ev=>{const b=ev.target.closest('button');if(b){mc=+b.dataset.t;rMine()}}}
 const TASKS=[['Первые 100 тапов','🖐️',()=>S.taps,100,500],['1 000 тапов','👆',()=>S.taps,1e3,5e3],['10 000 тапов','💥',()=>S.taps,1e4,1e5],['Купи 10 улучшений','🛒',()=>S.bt,10,1e4],['Купи 50 улучшений','🏬',()=>S.bt,50,5e5],['Заработай 1 млн','💰',()=>S.total,1e6,5e4],['Заработай 1 млрд','🏦',()=>S.total,1e9,5e6],['Поймай 5 золотых семечек','🌻',()=>S.coco,5,1e5],['Достигни лиги «Накопитель»','🐹',()=>S.lg,LGN.indexOf('Накопитель'),25e3],['Достигни лиги «Магнат»','🎩',()=>S.lg,LGN.indexOf('Магнат'),5e6],['Серия входов 7 дней','📅',()=>S.maxS,7,5e5]];
 function rTasks(){const i=drInfo(),f=S.fd.filter(Boolean).length;
  $('#s-tasks').innerHTML='<div class="ehero"><span class="eico">🪙</span><h2>Заработай монеты</h2></div><h4>Ежедневные задания</h4><div class="card"><span class="ic">📅</span><div class="tx"><b>Ежедневная награда</b><small>'+(i.done?'Получена · серия '+S.dr.d+' дн.':'Забери награду за день '+i.day)+'</small></div><button class="btn'+(i.done?' off':'')+'" data-g="daily">'+(i.done?'Ок':'Забрать')+'</button></div><div class="card"><span class="ic">🔐</span><div class="tx"><b>Секретный код</b><small>'+(S.ci?'Разгадан ✓':'Найди буквы в игре: '+f+'/5')+'</small></div><button class="btn'+(S.ci?' off':'')+'" data-g="cipher">'+(S.ci?'Ок':'Ввести')+'</button></div><h4>Список заданий</h4>'
  +TASKS.map((t,k)=>{const raw=t[2](),v=Math.min(raw,t[3]),ok=raw>=t[3],cl=S.tk[k];return '<div class="card"><span class="ic">'+t[1]+'</span><div class="tx"><b>'+t[0]+'</b><small>'+fmt(v)+' / '+fmt(t[3])+' · награда '+fmt(t[4])+'</small><div class="prog"><i style="width:'+v/t[3]*100+'%"></i></div></div><button class="btn'+(ok&&!cl?'':' off')+'" data-g="t'+k+'">'+(cl?'✓':'Забрать')+'</button></div>'}).join('')
  }
-$('#s-tasks').addEventListener('pointerdown',async e=>{if(!e.isTrusted)return;const b=e.target.closest('[data-g]');if(!b)return;e.preventDefault();const g=b.dataset.g;
+$('#s-tasks').onclick=async e=>{const b=e.target.closest('[data-g]');if(!b)return;const g=b.dataset.g;
  if(g==='daily')sheetDaily();else if(g==='cipher')sheetCipher();else if(g[0]==='t')await serverAction('task',{index:Number(g.slice(1))});
-});
+};
 function feLeft(q){return q.fe>=6?-1:Math.max(0,(q.fT||0)+36e5-Date.now())}
 function mmss(ms){const s=Math.ceil(ms/1e3);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function feText(q){const l=feLeft(q);return l<0?'На сегодня всё (6 из 6)':l>0?'Через '+mmss(l)+' · осталось '+(6-q.fe)+' из 6':'Готово · осталось '+(6-q.fe)+' из 6'}
 function dq(){if(S.dq.d!==today())S.dq={d:today(),fe:0,tb:0};return S.dq}
 function rBoost(){const q=dq();$('#s-boost').innerHTML=balHead('Прибыль в час','+'+fmt(perHour()))+'<h4>Ежедневные бусты</h4><div class="card"><span class="ic">⚡</span><div class="tx"><b>Полная энергия</b><small id="feSub">'+feText(q)+'</small></div><button class="btn'+(feLeft(q)!==0?' off':'')+'" data-g="fe">Взять</button></div><div class="card"><span class="ic">🚀</span><div class="tx"><b>Турбо</b><small>Клик ×5 и без трат энергии 20 с · осталось '+(3-q.tb)+' из 3</small></div><button class="btn'+(q.tb>=3?' off':'')+'" data-g="tb">Взять</button></div><h4>Улучшения энергии</h4>'
  +ENG.map((it,i)=>{const l=S.le[i],mx=l>=it.max,c=costN(it,l,1);return '<div class="card"><span class="ic">'+it.ic+'</span><div class="tx"><b>'+it.n+'</b><small>'+it.d+' · ур. '+l+' / '+it.max+'</small></div><button class="btn'+(!mx&&S.coins>=c?'':' off')+'" data-g="e'+i+'">'+(mx?'Макс':fmt(c))+'</button></div>'}).join('')}
-$('#s-boost').addEventListener('pointerdown',async e=>{if(!e.isTrusted)return;const b=e.target.closest('[data-g]');if(!b)return;e.preventDefault();const g=b.dataset.g;
+$('#s-boost').onclick=async e=>{const b=e.target.closest('[data-g]');if(!b)return;const g=b.dataset.g;
  if(g==='fe')await serverAction('energy');else if(g==='tb')await serverAction('turbo');else{const i=Number(g.slice(1));if(Number.isInteger(i)&&i>=0&&i<ENG.length)await buy('e',i)}
-});
+};
 const LRM=i=>i===NL-1?5:i===LGN.indexOf('Хомяк с Агробулла')?3:i%5===0?2:1,LRW=i=>i?nice(LGT[i]*.08)*LRM(i):0;
 function rLg(){const c=lgIdx(S.total),un=[];for(let i=1;i<=c;i++)if(!S.lr[i])un.push(i);
  $('#s-lg').innerHTML='<div class="lhero"><span class="lbig">'+LGE[c]+'</span><b>'+LGN[c]+'</b><small>Лига '+(c+1)+' из '+NL+' · заработано '+fmt(S.total)+'</small>'+(un.length?'<button class="btn big" data-g="lall">Забрать награды ('+un.length+') · '+fmt(un.reduce((a,i)=>a+LRW(i),0))+'</button>':'')+'</div>'
  +LGN.map((n,i)=>{const r=LRW(i),got=S.lr[i],ok=i<=c;return '<div class="card'+(i===c?' cur':'')+'"><span class="ic">'+LGE[i]+'</span><div class="tx"><b>'+n+(i===c?' · ты здесь':'')+'</b><small>от '+fmt(LGT[i])+' заработано'+(r?' · награда <span class="gold">'+fmt(r)+'</span>'+(LRM(i)>1?' 🎁':''):'')+(i===NL-1?' · особый скин':'')+'</small>'+(i===c&&i<NL-1?'<div class="prog"><i style="width:'+Math.min(100,(S.total-LGT[i])/(LGT[i+1]-LGT[i])*100)+'%"></i></div>':'')+'</div>'+(r&&ok&&!got?'<button class="btn" data-g="l'+i+'">Забрать</button>':'<span>'+(ok?'✓':'🔒')+'</span>')+'</div>'}).join('')}
-$('#s-lg').addEventListener('pointerdown',async e=>{if(!e.isTrusted)return;const b=e.target.closest('[data-g]');if(!b)return;e.preventDefault();const g=b.dataset.g;if(g==='lall')await serverAction('leagueAll');else if(g[0]==='l')await serverAction('league',{index:Number(g.slice(1))})});
+$('#s-lg').onclick=async e=>{const b=e.target.closest('[data-g]');if(!b)return;const g=b.dataset.g;if(g==='lall')await serverAction('leagueAll');else if(g[0]==='l')await serverAction('league',{index:Number(g.slice(1))})};
 setInterval(()=>{if(scr==='mine')tiles.forEach(([b,k,i])=>b.classList.toggle('can',S.coins>=DEF[k][i].b*Math.pow(DEF[k][i].g,LV()[k][i])))},300);
 function badges(){const tk=TASKS.some((x,k)=>x[2]()>=x[3]&&!S.tk[k]);$('.nav [data-s="tasks"]').classList.toggle('dot',!drInfo().done||tk);const q=dq(),c=lgIdx(S.total);$('.nav [data-s="boost"]').classList.toggle('dot',feLeft(q)===0&&S.en<maxEn()*.2);$('.nav [data-s="lg"]').classList.toggle('dot',LGN.some((_,i)=>i>0&&i<=c&&!S.lr[i]))}
 setInterval(()=>{if(scr==='boost'){const q=dq(),e=$('#feSub');if(e){e.textContent=feText(q);const b=$('#s-boost [data-g="fe"]');if(b)b.classList.toggle('off',feLeft(q)!==0)}}},1000);
@@ -367,7 +367,7 @@ function applyServerState(next){
  rates();paintSpots();if(scr==='mine')rMine();if(scr==='tasks')rTasks();if(scr==='boost')rBoost();if(scr==='lg')rLg();try{badges()}catch(e){}
 }
 async function serverAction(action,payload={}){
- if(!cloudReady)return null;
+ if(!cloudReady){toast('Нет подключения к серверу. Нажми «Повторить подключение».');return null;}
  const run=async()=>{
   try{
    const requestId=window.crypto&&typeof window.crypto.randomUUID==='function'?window.crypto.randomUUID():String(Date.now())+'_'+Math.random().toString(36).slice(2,18);
@@ -402,13 +402,13 @@ async function initTelegramCloud(){
   let panel=document.getElementById('cloud-retry');
   if(!panel){
    panel=document.createElement('div');panel.id='cloud-retry';
-   panel.style.cssText='position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;background:rgba(0,0,0,.92);color:#fff;text-align:center;font:15px Rubik,system-ui';
-   panel.innerHTML='<div style="width:min(100%,360px);background:#1c1e22;border:1px solid #3a3d44;border-radius:18px;padding:22px"><div style="font-size:42px">🐹</div><h2 style="margin:8px 0">Нет подключения к игре</h2><p id="cloud-retry-message" style="color:#c4c7cc;line-height:1.45"></p><button id="cloud-retry-button" type="button" style="width:100%;padding:13px;border:0;border-radius:12px;background:#ffd23f;color:#241500;font:700 15px Rubik;cursor:pointer">Повторить подключение</button><a href="https://t.me/Hmstrcriminalbot" style="display:block;margin-top:14px;color:#ffd23f">Вернуться в бота</a></div>';
+   panel.style.cssText='position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:100;display:flex;justify-content:center;padding:0;background:transparent;color:#fff;text-align:center;font:15px Rubik,system-ui;pointer-events:none';
+   panel.innerHTML='<div style="pointer-events:auto;width:min(100%,360px);background:#1c1e22;border:1px solid #3a3d44;border-radius:18px;padding:16px"><div style="font-size:34px">🐹</div><h2 style="margin:8px 0">Нет подключения к игре</h2><p id="cloud-retry-message" style="color:#c4c7cc;line-height:1.45"></p><button id="cloud-retry-button" type="button" style="width:100%;padding:13px;border:0;border-radius:12px;background:#ffd23f;color:#241500;font:700 15px Rubik;cursor:pointer">Повторить подключение</button><a href="https://t.me/Hmstrcriminalbot" style="display:block;margin-top:14px;color:#ffd23f">Вернуться в бота</a></div>';
    document.body.appendChild(panel);
   }
   const messageNode=document.getElementById('cloud-retry-message');if(messageNode)messageNode.textContent=message;
   const retry=document.getElementById('cloud-retry-button');
-  if(retry)retry.onclick=async()=>{retry.disabled=true;retry.textContent='Подключаем…';await initTelegramCloud()};
+  if(retry)retry.onclick=async()=>{retry.disabled=true;retry.textContent='Подключаем…';await initTelegramCloud();if(retry.isConnected){retry.disabled=false;retry.textContent='Повторить подключение'}};
  }
 }
 initTelegramCloud();
