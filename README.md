@@ -3,9 +3,9 @@
 Telegram Mini App для бота [@Hmstrcriminalbot](https://t.me/Hmstrcriminalbot).
 
 ## Единая точка входа
-- Игра: https://hamster-criminal-site.vercel.app/
+- Игра: https://hc-7m4q9x2k.vercel.app/
 - Бот: https://t.me/Hmstrcriminalbot
-- Webhook: https://hamster-criminal-site.vercel.app/api/telegram/webhook
+- Webhook: https://hc-7m4q9x2k.vercel.app/api/telegram/webhook
 - Серверные API: `/api/telegram/*` и `/api/market`
 
 Игра запускается внутри Telegram Web App. Telegram не размещает HTML/JavaScript Mini App непосредственно в боте: для него необходим HTTPS-хостинг.
