@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Pool, neonConfig } from '@neondatabase/serverless';
 import { CLICK, HOUR, ENG } from './game-data.js';
 
-const MAX_TPS=15, TOKEN_CAP=30, OFFLINE_HOURS_BASE=2, MAX_LEVEL=1000000;
+const MAX_TPS=12, TOKEN_CAP=24, OFFLINE_HOURS_BASE=2, MAX_LEVEL=1000000;
 let pool, schemaPromise;
 function db(){
  if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is not configured');
@@ -132,9 +132,14 @@ async function applyAction(s,row,action,payload,now,client){
   const refill=clamp((now-(Number(row.tap_refill_ms)||now))/1000,0,3600)*MAX_TPS;
   let tokens=Math.min(TOKEN_CAP,(Number(row.tap_tokens)||0)+refill);
   const boostActive=num(s.boost_until)>now;
-  const allowed=Math.min(asked,Math.floor(tokens),boostActive?asked:Math.floor(s.en));
+  let allowed=Math.min(asked,Math.floor(tokens),boostActive?asked:Math.floor(s.en));
+  if(asked>Math.floor(tokens)){
+   const excess=asked-Math.floor(tokens);
+   row.risk_score=(row.risk_score||0)+Math.min(10,Math.ceil(excess/3));
+   await client.query('INSERT INTO hc_game_security_events(user_id,event,details) VALUES($1,$2,$3::jsonb)',[row.user_id, 'tap_rate_exceeded', JSON.stringify({asked,tokenBudget:Math.floor(tokens),riskScore:row.risk_score})]);
+  }
+  if((row.risk_score||0)>=50){allowed=0;row.risk_score=Math.max(0,row.risk_score-2)}
   tokens-=allowed;
-  if(asked>allowed)row.risk_score=(row.risk_score||0)+Math.min(10,Math.ceil((asked-allowed)/3));
   // Boost status is stored and checked only on the server.
   const tapGain=tapPower(s)*(boostActive?(num(s.boost_mul,1)):1)*allowed;
   addCoins(s,tapGain);s.taps+=allowed;if(!boostActive)s.en=Math.max(0,s.en-allowed);
@@ -228,7 +233,7 @@ export default async function handler(req,res){
    const empty=defaultState();
    await client.query('INSERT INTO hc_game_users(user_id,state,last_sync_ms,tap_tokens,tap_refill_ms) VALUES($1,$2::jsonb,$3,$4,$3) ON CONFLICT(user_id) DO NOTHING',[identity.id,JSON.stringify(empty),now,TOKEN_CAP]);
    const locked=await client.query('SELECT state,last_sync_ms,tap_tokens,tap_refill_ms,action_tokens,action_refill_ms,risk_score FROM hc_game_users WHERE user_id=$1 FOR UPDATE',[identity.id]);
-   const row=locked.rows[0];
+   const row=locked.rows[0];row.user_id=identity.id;
    // Idempotency check is serialized by the per-user lock, preventing double execution on concurrent retries.
    const existing=await client.query('SELECT response FROM hc_game_requests WHERE user_id=$1 AND request_id=$2',[identity.id,requestId]);
    if(existing.rows.length){response=existing.rows[0].response;await client.query('COMMIT');return send(res,200,response)}
