@@ -30,7 +30,8 @@ function normalizeState(input){
 }
 function validateInitData(raw){
   const token=process.env.TELEGRAM_BOT_TOKEN;
-  if(!token||typeof raw!=='string'||raw.length>8192)throw new Error('Telegram authentication is not configured');
+  if(!token)throw Object.assign(new Error('TELEGRAM_BOT_TOKEN is not configured'),{status:500});
+  if(typeof raw!=='string'||raw.length<1||raw.length>8192)throw Object.assign(new Error('Missing or invalid Telegram launch data'),{status:401});
   const params=new URLSearchParams(raw),receivedHash=params.get('hash');
   if(!receivedHash||!/^[a-f0-9]{64}$/i.test(receivedHash))throw new Error('Invalid Telegram signature');
   params.delete('hash');
@@ -109,6 +110,8 @@ async function ensureSchema(client){
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_count INTEGER NOT NULL DEFAULT 0');
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_tokens DOUBLE PRECISION NOT NULL DEFAULT 8');
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_refill_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
+  await client.query("ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_day TEXT NOT NULL DEFAULT ''");
+  await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_daily_count INTEGER NOT NULL DEFAULT 0');
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS last_coco_at TIMESTAMPTZ');
   await client.query(`CREATE TABLE IF NOT EXISTS hamster_action_log (
     telegram_id TEXT NOT NULL,
@@ -130,6 +133,9 @@ function applyAction(s,action,payload,row,now){
   else if(action==='tap'){
     const count=Number(payload.count);
     if(!Number.isInteger(count)||count<1||count>5)throw Object.assign(new Error('Invalid tap batch'),{status:400});
+    const tapDay=kyivDate(now);
+    if(row.tap_day!==tapDay){row.tap_day=tapDay;row.tap_daily_count=0}
+    if((Number(row.tap_daily_count)||0)+count>100000)throw Object.assign(new Error('Достигнут дневной лимит кликов. Попробуй завтра.'),{status:429});
     const refillAt=new Date(row.tap_refill_at).getTime();
     row.tap_tokens=Math.min(5,Math.max(0,Number(row.tap_tokens)||0)+Math.max(0,now-refillAt)/1000*5);
     row.tap_refill_at=new Date(now);
@@ -143,6 +149,7 @@ function applyAction(s,action,payload,row,now){
       if(!free)s.en-=1;
       const value=tapPower(s,now);gain(s,value);accepted++;s.taps++;
     }
+    row.tap_daily_count=(Number(row.tap_daily_count)||0)+accepted;
     if(accepted<count)message='Недостаточно энергии';
     reward=accepted*tapPower(s,now)/(s.boostUntil>now?s.boostMul:1);
   }else if(action==='buy'){
@@ -237,15 +244,15 @@ export default async function handler(req,res){
     if(prior.rows.length){await client.query('COMMIT');return send(res,200,prior.rows[0].response)}
     if(now-new Date(row.request_window_at).getTime()>=10000){row.request_window_at=new Date(now);row.request_count=0}
     row.request_count++;
-    if(row.request_count>60){await client.query('ROLLBACK');return send(res,429,{ok:false,error:'Слишком много запросов. Подожди немного.'})}
+    if(row.request_count>30){await client.query('ROLLBACK');return send(res,429,{ok:false,error:'Слишком много запросов. Подожди немного.'})}
     let state=normalizeState(row.state);
     accrue(state,row.last_seen,now);
     const outcome=applyAction(state,action,body.payload||{},row,now);
     state.ts=now;
     const response={ok:true,state,message:outcome.message||'',reward:outcome.reward||0};
     await client.query(`UPDATE hamster_players SET username=$2,first_name=$3,state=$4::jsonb,last_seen=NOW(),
-      request_window_at=$5,request_count=$6,tap_window_at=$7,tap_count=$8,last_coco_at=$9,tap_tokens=$10,tap_refill_at=$11,updated_at=NOW()
-      WHERE telegram_id=$1`,[user.id,user.username,user.firstName,JSON.stringify(state),row.request_window_at,row.request_count,row.tap_window_at,row.tap_count,row.last_coco_at,row.tap_tokens,row.tap_refill_at]);
+      request_window_at=$5,request_count=$6,tap_window_at=$7,tap_count=$8,last_coco_at=$9,tap_tokens=$10,tap_refill_at=$11,tap_day=$12,tap_daily_count=$13,updated_at=NOW()
+      WHERE telegram_id=$1`,[user.id,user.username,user.firstName,JSON.stringify(state),row.request_window_at,row.request_count,row.tap_window_at,row.tap_count,row.last_coco_at,row.tap_tokens,row.tap_refill_at,row.tap_day,row.tap_daily_count]);
     if(requestId)await client.query('INSERT INTO hamster_action_log (telegram_id,request_id,response) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING',[user.id,requestId,JSON.stringify(response)]);
     await client.query('COMMIT');
     return send(res,200,response);
@@ -253,6 +260,7 @@ export default async function handler(req,res){
     if(client){try{await client.query('ROLLBACK')}catch{}}
     const status=Number(error?.status)||((String(error?.message||'').includes('Telegram')||String(error?.message||'').includes('signature')||String(error?.message||'').includes('session'))?401:500);
     if(status>=500)console.error('Game API error:',error?.message||error);
+    else if(status===401)console.warn('Game API authentication rejected:',error?.message||'invalid Telegram data');
     return send(res,status,{ok:false,error:status>=500?'Server error':String(error?.message||'Request rejected')});
   }finally{
     if(client){try{client.release()}catch{}}
