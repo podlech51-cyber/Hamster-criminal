@@ -464,6 +464,6 @@ function step(){const now=Date.now();let dt=(now-last)/1000;last=now;
 }
 function frame(){try{step()}catch(e){console.error(e)}requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-if(!drInfo().done)setTimeout(sheetDaily,1200);
+// Daily reward is opened from Tasks only; never block the app on launch.
 })();
 </script></body></html>
