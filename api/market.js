@@ -1,0 +1,167 @@
+import { Pool, neonConfig } from '@neondatabase/serverless';
+
+const TICK_MS = 15000;
+const HISTORY_TICKS = 5760;
+const CHART_TICKS = 120;
+const COINS = [
+  { id:'homa', symbol:'HOMA', name:'Хома', emoji:'🐹', start:100, vol:1.0 },
+  { id:'seed', symbol:'SEED', name:'Семечко', emoji:'🌻', start:2.4, vol:1.35 },
+  { id:'nut', symbol:'NUT', name:'Орешек', emoji:'🥜', start:18.5, vol:0.9 },
+  { id:'gold', symbol:'GOLD', name:'Золотая лапка', emoji:'🥇', start:250, vol:0.55 },
+  { id:'moon', symbol:'MOON', name:'Лункоин', emoji:'🌙', start:0.85, vol:1.8 },
+  { id:'crim', symbol:'CRIM', name:'Criminal', emoji:'💀', start:42, vol:1.55 },
+  { id:'burrow', symbol:'BUR', name:'Норка', emoji:'🏚️', start:7.2, vol:0.75 },
+  { id:'hamx', symbol:'HAMX', name:'HamsterX', emoji:'⚡', start:120, vol:1.25 },
+  { id:'cheese', symbol:'CHEESE', name:'Сыркоин', emoji:'🧀', start:0.35, vol:1.1 },
+  { id:'diamond', symbol:'DIAM', name:'Алмаз', emoji:'💎', start:1000, vol:0.65 }
+];
+
+let pool;
+let schemaReady;
+function getPool(){
+  if(!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not configured');
+  if(!pool){
+    if(typeof WebSocket !== 'undefined') neonConfig.webSocketConstructor = WebSocket;
+    pool = new Pool({ connectionString:process.env.DATABASE_URL, max:1, connectionTimeoutMillis:8000, idleTimeoutMillis:10000 });
+  }
+  return pool;
+}
+async function ensureSchema(){
+  if(!schemaReady){
+    schemaReady=(async()=>{
+      const p=getPool();
+      await p.query(`CREATE TABLE IF NOT EXISTS hc_market_state (
+        id integer PRIMARY KEY,
+        state jsonb NOT NULL,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )`);
+      await p.query(`CREATE TABLE IF NOT EXISTS hc_market_candles (
+        tick bigint NOT NULL,
+        coin_id text NOT NULL,
+        open double precision NOT NULL,
+        high double precision NOT NULL,
+        low double precision NOT NULL,
+        close double precision NOT NULL,
+        volume double precision NOT NULL,
+        event text,
+        PRIMARY KEY (tick, coin_id)
+      )`);
+      await p.query('CREATE INDEX IF NOT EXISTS hc_market_candles_coin_tick_idx ON hc_market_candles (coin_id, tick DESC)');
+    })().catch(err=>{schemaReady=null;throw err});
+  }
+  return schemaReady;
+}
+const rand=(a,b)=>a+Math.random()*(b-a);
+const int=(a,b)=>Math.floor(rand(a,b+1));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function initialState(targetTick){
+  const first=targetTick-CHART_TICKS+1;
+  return { tick:first-1, coins:COINS.map(c=>({
+    id:c.id, price:c.start, trend:0, regime:'sideways',
+    regimeUntil:first+int(20,80), anchor:c.start, vol:c.vol
+  })) };
+}
+function advanceCoin(c,tick){
+  const cfg=COINS.find(x=>x.id===c.id);
+  let event='';
+  if(tick>=c.regimeUntil){
+    if(c.regime==='flat'){
+      const crash=Math.random()<0.004;
+      const up=Math.random()<0.5;
+      const jump=crash?rand(0.55,0.94):rand(0.10,0.20);
+      c.price*=up?1+jump:Math.max(0.06,1-jump);
+      event=crash?(up?'ЭКСТРЕМАЛЬНЫЙ РОСТ':'ПОЛНЫЙ ОБВАЛ'):(up?'ПРОРЫВ +':'РЕЗКОЕ ПАДЕНИЕ');
+      c.regime=up?'bull':'bear';
+      c.trend=up?1:-1;
+      c.regimeUntil=tick+int(80,720);
+      c.anchor=c.price;
+    }else{
+      const r=Math.random();
+      if(r<0.20){c.regime='flat';c.trend=0;c.regimeUntil=tick+int(80,240);c.anchor=c.price}
+      else if(r<0.60){c.regime='bull';c.trend=1;c.regimeUntil=tick+int(120,960)}
+      else{c.regime='bear';c.trend=-1;c.regimeUntil=tick+int(120,960)}
+    }
+  }
+  const open=c.price;
+  let ret=0;
+  if(!event){
+    if(c.regime==='flat') ret=rand(-0.000025,0.000025)*cfg.vol;
+    else if(c.regime==='sideways') ret=rand(-0.0010,0.0010)*cfg.vol;
+    else ret=c.trend*rand(0.00008,0.00048)+rand(-0.0014,0.0014)*cfg.vol;
+    if(Math.random()<0.00055){
+      const up=Math.random()<0.5;
+      const jump=rand(0.10,0.20);
+      ret=up?jump:-jump;
+      event=up?'РЕЗКИЙ СКАЧОК +':'РЕЗКОЕ ПАДЕНИЕ';
+    }else if(Math.random()<0.000035){
+      ret=-rand(0.55,0.92);
+      event='КРАХ МОНЕТЫ';
+    }
+    c.price=Math.max(0.000001,c.price*(1+ret));
+  }
+  const close=c.price;
+  const wick=cfg.vol*rand(0.0003,0.0025);
+  const high=Math.max(open,close)*(1+wick*Math.random());
+  const low=Math.max(0.000001,Math.min(open,close)*(1-wick*Math.random()));
+  const volume=Math.round(rand(250,25000)*(1+Math.abs(close/open-1)*80)*cfg.vol);
+  return {tick,coin_id:c.id,open,high,low,close,volume,event:event||null};
+}
+async function advanceMarket(){
+  const p=getPool();
+  const targetTick=Math.floor(Date.now()/TICK_MS);
+  const seed=initialState(targetTick);
+  await p.query('INSERT INTO hc_market_state (id,state) VALUES (1,$1::jsonb) ON CONFLICT (id) DO NOTHING',[JSON.stringify(seed)]);
+  const client=await p.connect();
+  let state;
+  try{
+    await client.query('BEGIN');
+    const locked=await client.query('SELECT state FROM hc_market_state WHERE id=1 FOR UPDATE');
+    state=typeof locked.rows[0].state==='string'?JSON.parse(locked.rows[0].state):locked.rows[0].state;
+    const end=Math.min(targetTick,state.tick+HISTORY_TICKS);
+    const rows=[];
+    for(let tick=state.tick+1;tick<=end;tick++){
+      for(const c of state.coins) rows.push(advanceCoin(c,tick));
+      state.tick=tick;
+    }
+    for(let offset=0;offset<rows.length;offset+=500){
+      const batch=rows.slice(offset,offset+500),values=[],placeholders=[];
+      for(const r of batch){
+        const n=values.length;
+        values.push(r.tick,r.coin_id,r.open,r.high,r.low,r.close,r.volume,r.event);
+        placeholders.push('('+Array.from({length:8},(_,i)=>'$'+(n+i+1)).join(',')+')');
+      }
+      await client.query('INSERT INTO hc_market_candles (tick,coin_id,open,high,low,close,volume,event) VALUES '+placeholders.join(',')+' ON CONFLICT (tick,coin_id) DO NOTHING',values);
+    }
+    await client.query('UPDATE hc_market_state SET state=$1::jsonb, updated_at=now() WHERE id=1',[JSON.stringify(state)]);
+    await client.query('DELETE FROM hc_market_candles WHERE tick < $1',[state.tick-HISTORY_TICKS]);
+    await client.query('COMMIT');
+  }catch(error){
+    try{await client.query('ROLLBACK')}catch{}
+    throw error;
+  }finally{client.release()}
+  const hist=await p.query('SELECT tick,coin_id,open,high,low,close,volume,event FROM hc_market_candles WHERE tick >= $1 ORDER BY tick ASC, coin_id ASC',[state.tick-CHART_TICKS+1]);
+  const hour=await p.query('SELECT DISTINCT ON (coin_id) coin_id,close FROM hc_market_candles WHERE tick <= $1 ORDER BY coin_id,tick DESC',[state.tick-240]);
+  const hourMap=Object.fromEntries(hour.rows.map(r=>[r.coin_id,Number(r.close)]));
+  const candles=Object.fromEntries(COINS.map(c=>[c.id,[]]));
+  for(const r of hist.rows) candles[r.coin_id].push({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''});
+  const coins=state.coins.map(c=>{
+    const previous=hourMap[c.id]||c.price;
+    const change1h=(c.price/previous-1)*100;
+    return {...COINS.find(x=>x.id===c.id),price:c.price,change1h,trend:c.regime,event:(candles[c.id].at(-1)?.event)||''};
+  });
+  return {ok:true,tick:state.tick,serverTime:Date.now(),tickSeconds:TICK_MS/1000,coins,candles};
+}
+function send(res,status,data){
+  res.status(status).setHeader('Content-Type','application/json; charset=utf-8').setHeader('Cache-Control','no-store, max-age=0').end(JSON.stringify(data));
+}
+export default async function handler(req,res){
+  if(req.method!=='GET') return send(res,405,{ok:false,error:'Method not allowed'});
+  try{
+    await ensureSchema();
+    const market=await advanceMarket();
+    return send(res,200,market);
+  }catch(error){
+    console.error('Market API error:',error?.message||error);
+    return send(res,503,{ok:false,error:'Market temporarily unavailable'});
+  }
+}
