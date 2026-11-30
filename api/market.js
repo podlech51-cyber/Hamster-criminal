@@ -149,7 +149,17 @@ async function advanceMarket(){
     const change1h=(c.price/previous-1)*100;
     return {...COINS.find(x=>x.id===c.id),price:c.price,change1h,trend:c.regime,event:(candles[c.id].at(-1)?.event)||''};
   });
-  return {ok:true,tick:state.tick,serverTime:Date.now(),tickSeconds:TICK_MS/1000,coins,candles};
+  const requestedCoin=COINS.some(c=>c.id===String(req.query?.coin||''))?String(req.query.coin):COINS[0].id;
+  const requestedRange=({ '1h':240, '6h':1440, '24h':HISTORY_TICKS })[String(req.query?.range||'1h')]?String(req.query.range):'1h';
+  const rangeTicks=({ '1h':240, '6h':1440, '24h':HISTORY_TICKS })[requestedRange];
+  const rawChart=await p.query('SELECT tick,open,high,low,close,volume,event FROM hc_market_candles WHERE coin_id=$1 AND tick >= $2 ORDER BY tick ASC',[requestedCoin,state.tick-rangeTicks+1]);
+  const chartRows=rawChart.rows.map(r=>({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
+  const bucketSize=Math.max(1,Math.ceil(chartRows.length/240)),selectedCandles=[];
+  for(let i=0;i<chartRows.length;i+=bucketSize){
+    const group=chartRows.slice(i,i+bucketSize);
+    selectedCandles.push({t:group.at(-1).t,o:group[0].o,h:Math.max(...group.map(x=>x.h)),l:Math.min(...group.map(x=>x.l)),c:group.at(-1).c,v:group.reduce((n,x)=>n+x.v,0),event:group.map(x=>x.event).filter(Boolean).join(' · ')});
+  }
+  return {ok:true,tick:state.tick,serverTime:Date.now(),tickSeconds:TICK_MS/1000,coins,candles,selectedCoin:requestedCoin,range:requestedRange,selectedCandles};
 }
 function send(res,status,data){
   res.status(status).setHeader('Content-Type','application/json; charset=utf-8').setHeader('Cache-Control','no-store, max-age=0').end(JSON.stringify(data));
