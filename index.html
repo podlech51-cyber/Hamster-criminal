@@ -384,7 +384,7 @@ function closeMarketTrade(id){
  S.coins+=payout;S.total+=Math.max(0,pnl);p.closedAt=Date.now();p.exit=coin.price;p.pnl=pnl;p.payout=payout;
  save();rTrading();toast((pnl>=0?'Прибыль +':'Убыток ')+fmt(Math.abs(pnl))+' 🐹')
 }
-setInterval(()=>{if(scr==='invest'&&exchangeTab==='trade'&&!document.hidden)loadMarket()},15000);
+setInterval(()=>{if(scr==='trading'&&!document.hidden)loadMarket()},15000);
 const TASKS=[['Первые 100 тапов','🖐️',()=>S.taps,100,500],['1 000 тапов','👆',()=>S.taps,1e3,5e3],['10 000 тапов','💥',()=>S.taps,1e4,1e5],['Купи 10 улучшений','🛒',()=>S.bt,10,1e4],['Купи 50 улучшений','🏬',()=>S.bt,50,5e5],['Заработай 1 млн','💰',()=>S.total,1e6,5e4],['Заработай 1 млрд','🏦',()=>S.total,1e9,5e6],['Поймай 5 золотых семечек','🌻',()=>S.coco,5,1e5],['Достигни лиги «Накопитель»','🐹',()=>S.lg,LGN.indexOf('Накопитель'),25e3],['Достигни лиги «Магнат»','🎩',()=>S.lg,LGN.indexOf('Магнат'),5e6],['Серия входов 7 дней','📅',()=>S.maxS,7,5e5]];
 function rTasks(){const i=drInfo(),f=S.fd.filter(Boolean).length;
  $('#s-tasks').innerHTML='<div class="ehero"><span class="eico">🪙</span><h2>Заработай монеты</h2></div><h4>Ежедневные задания</h4><div class="card"><span class="ic">📅</span><div class="tx"><b>Ежедневная награда</b><small>'+(i.done?'Получена · серия '+S.dr.d+' дн.':'Забери награду за день '+i.day)+'</small></div><button class="btn'+(i.done?' off':'')+'" data-g="daily">'+(i.done?'Ок':'Забрать')+'</button></div><div class="card"><span class="ic">🔐</span><div class="tx"><b>Секретный код</b><small>'+(S.ci?'Разгадан ✓':'Найди буквы в игре: '+f+'/5')+'</small></div><button class="btn'+(S.ci?' off':'')+'" data-g="cipher">'+(S.ci?'Ок':'Ввести')+'</button></div><h4>Список заданий</h4>'
