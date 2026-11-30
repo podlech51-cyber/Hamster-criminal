@@ -29,7 +29,7 @@ async function schema(){
    created_at timestamptz NOT NULL DEFAULT now(),
    PRIMARY KEY(user_id,request_id)
   )`);
-  await p.query('CREATE INDEX IF NOT EXISTS hc_game_requests_created_idx ON hc_game_requests(created_at)');
+  await p.query('ALTER TABLE hc_game_users ADD COLUMN IF NOT EXISTS action_tokens double precision NOT NULL DEFAULT 20');\n  await p.query('ALTER TABLE hc_game_users ADD COLUMN IF NOT EXISTS action_refill_ms bigint NOT NULL DEFAULT 0');\n  await p.query('CREATE INDEX IF NOT EXISTS hc_game_requests_created_idx ON hc_game_requests(created_at)');
   await p.query(`CREATE TABLE IF NOT EXISTS hc_game_ledger(
    id bigserial PRIMARY KEY,
    user_id text NOT NULL,
@@ -53,7 +53,7 @@ function verifyInitData(initData){
  const secret=createHmac('sha256','WebAppData').update(token).digest();
  const expected=createHmac('sha256',secret).update(check).digest();
  const supplied=Buffer.from(hash,'hex');if(supplied.length!==expected.length||!timingSafeEqual(supplied,expected))throw new Error('Invalid Telegram signature');
- const authDate=Number(params.get('auth_date'));if(!Number.isFinite(authDate)||Math.abs(Date.now()/1000-authDate)>86400)throw new Error('Telegram session expired');
+ const authDate=Number(params.get('auth_date'));if(!Number.isFinite(authDate)||Date.now()/1000-authDate>86400||authDate>Date.now()/1000+30)throw new Error('Telegram session expired');
  let user;try{user=JSON.parse(params.get('user')||'{}')}catch{throw new Error('Invalid Telegram user')}
  if(!user.id)throw new Error('Telegram user missing');
  return {id:String(user.id),username:typeof user.username==='string'?user.username.slice(0,64):''};
@@ -61,7 +61,7 @@ function verifyInitData(initData){
 const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const nice=x=>{if(!(x>0)||!Number.isFinite(x))return 0;const e=Math.pow(10,Math.floor(Math.log10(x))-1);return Math.round(x/e)*e};
-const defaultState=()=>({coins:0,total:0,taps:0,en:1000,lc:Array(10).fill(0),lh:Array(HOUR.length).fill(0),le:[0,0,0],ts:Date.now(),dr:{d:0,last:''},maxS:0,bt:0,coco:0,fd:[0,0,0,0,0],ci:0,sw:0,tk:{},lg:0,dq:{d:'',fe:0,tb:0},lr:{},trades:[],marketHoldings:[],marketHistory:[],ver:10});
+const defaultState=()=>({coins:0,total:0,taps:0,en:1000,lc:Array(10).fill(0),lh:Array(HOUR.length).fill(0),le:[0,0,0],ts:Date.now(),dr:{d:0,last:''},maxS:0,bt:0,coco:0,fd:[0,0,0,0,0],ci:0,sw:0,tk:{},lg:0,dq:{d:'',fe:0,tb:0},lr:{},trades:[],marketHoldings:[],marketHistory:[],boost_until:0,boost_mul:1,ver:10});
 function cleanLegacy(raw){
  const s=raw&&typeof raw==='object'?raw:{},d=defaultState();
  const arr=(v,n,max)=>Array.from({length:n},(_,i)=>Math.floor(clamp(num(Array.isArray(v)?v[i]:0),0,max)));
@@ -174,7 +174,7 @@ export default async function handler(req,res){
    const empty=defaultState();
    await client.query('INSERT INTO hc_game_users(user_id,state,last_sync_ms,tap_tokens,tap_refill_ms) VALUES($1,$2::jsonb,$3,$4,$3) ON CONFLICT(user_id) DO NOTHING',[identity.id,JSON.stringify(empty),now,TOKEN_CAP]);
    const locked=await client.query('SELECT state,last_sync_ms,tap_tokens,tap_refill_ms,risk_score FROM hc_game_users WHERE user_id=$1 FOR UPDATE',[identity.id]);
-   const row=locked.rows[0];let state=typeof row.state==='string'?JSON.parse(row.state):row.state;
+   const row=locked.rows[0];let state=typeof row.state==='string'?JSON.parse(row.state):row.state;\n   let actionTokens=Math.min(20,Number(row.action_tokens??20)+Math.max(0,now-Number(row.action_refill_ms||now))/1000*8);\n   if(action!=='init'&&actionTokens<1){const err=new Error('Too many requests');err.status=429;throw err}\n   if(action!=='init')actionTokens-=1;row.action_refill_ms=now;row.action_tokens=actionTokens;
    if(action==='init'&&!state._initialized){
     state=cleanLegacy(body.legacyState);state._initialized=true;
     row.last_sync_ms=now;row.tap_refill_ms=now;row.tap_tokens=TOKEN_CAP;
@@ -190,7 +190,7 @@ export default async function handler(req,res){
     }
    }
    state.lg=leagueIndex(state.total);
-   await client.query('UPDATE hc_game_users SET state=$2::jsonb,last_sync_ms=$3,tap_tokens=$4,tap_refill_ms=$5,risk_score=$6,updated_at=now() WHERE user_id=$1',[identity.id,JSON.stringify(state),row.last_sync_ms||now,row.tap_tokens??TOKEN_CAP,row.tap_refill_ms||now,row.risk_score||0]);
+   await client.query('UPDATE hc_game_users SET state=$2::jsonb,last_sync_ms=$3,tap_tokens=$4,tap_refill_ms=$5,action_tokens=$6,action_refill_ms=$7,risk_score=$8,updated_at=now() WHERE user_id=$1',[identity.id,JSON.stringify(state),row.last_sync_ms||now,row.tap_tokens??TOKEN_CAP,row.tap_refill_ms||now,row.action_tokens??20,row.action_refill_ms||now,row.risk_score||0]);
    if(!response)response={ok:true,state,meta:{initialized:true,legacyImported:!!state._legacyImportedAt},serverTime:now,riskScore:row.risk_score||0};
    await client.query('INSERT INTO hc_game_requests(user_id,request_id,response) VALUES($1,$2,$3::jsonb)',[identity.id,requestId,JSON.stringify(response)]);
    await client.query('COMMIT');
