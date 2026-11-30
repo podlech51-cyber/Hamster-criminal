@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 const APP_ORIGIN='https://hc-7m4q9x2k.vercel.app';
-const APP_URL=APP_ORIGIN+'/?v=20261130-stable-origin-2';
+const APP_URL=APP_ORIGIN+'/?v=20261130-futures-2';
 const WEBHOOK_URL=APP_ORIGIN+'/api/telegram/webhook';
 const BOT_TOKEN=process.env.TELEGRAM_BOT_TOKEN;
 async function telegram(method,payload){
