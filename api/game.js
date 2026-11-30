@@ -77,7 +77,10 @@ function cleanLegacy(raw){
  out.dq=s.dq&&typeof s.dq==='object'?{d:String(s.dq.d||'').slice(0,20),fe:Math.floor(clamp(num(s.dq.fe),0,6)),tb:Math.floor(clamp(num(s.dq.tb),0,3)),fT:num(s.dq.fT)}:d.dq;
  out.lg=Math.floor(clamp(num(s.lg),0,27));
  // Market positions are not accepted as authoritative legacy game currency.
- out.trades=[];out.marketHoldings=[];out.marketHistory=[];
+ const marketCoins=new Set(['homa','seed','nut','gold','moon','crim','burrow','hamx','cheese','diamond','dust','crumb','crown','vault','empire']);
+ out.marketHoldings=(Array.isArray(s.marketHoldings)?s.marketHoldings:[]).filter(x=>x&&marketCoins.has(x.coinId)&&num(x.qty)>0&&num(x.avgEntry)>0).slice(0,15).map(x=>({coinId:x.coinId,qty:clamp(num(x.qty),0,1e100),avgEntry:clamp(num(x.avgEntry),0,1e100),updatedAt:num(x.updatedAt)}));
+ out.trades=(Array.isArray(s.trades)?s.trades:[]).filter(x=>x&&marketCoins.has(x.coinId)&&['long','short'].includes(x.side)&&num(x.stake)>0&&num(x.entry)>0).slice(-100).map(x=>({id:String(x.id||'legacy-'+Math.random().toString(36).slice(2)),coinId:x.coinId,coinName:String(x.coinName||x.coinId).slice(0,60),side:x.side,stake:clamp(num(x.stake),0,1e100),leverage:clamp(Math.floor(num(x.leverage,1)),1,500),notional:clamp(num(x.notional),0,1e100),qty:clamp(num(x.qty),0,1e100),entry:clamp(num(x.entry),0,1e100),liquidationPrice:clamp(num(x.liquidationPrice),0,1e100),openedAt:num(x.openedAt),closedAt:num(x.closedAt),exit:num(x.exit),pnl:num(x.pnl),payout:num(x.payout),liquidated:!!x.liquidated})));
+ out.marketHistory=(Array.isArray(s.marketHistory)?s.marketHistory:[]).filter(x=>x&&marketCoins.has(x.coinId)&&['buy','sell'].includes(x.side)).slice(-200).map(x=>({coinId:x.coinId,side:x.side,qty:clamp(num(x.qty),0,1e100),price:clamp(num(x.price),0,1e100),total:clamp(num(x.total),0,1e100),pnl:num(x.pnl),at:num(x.at)}));
  return out;
 }
 function energyMax(s){return 1000+200*(s.le[0]||0)}
@@ -184,7 +187,7 @@ async function applyAction(s,row,action,payload,now,client){
   const holdings=Array.isArray(s.marketHoldings)?s.marketHoldings:[],holding=holdings.find(x=>x.coinId===coinId&&x.qty>0);
   if(!holding)throw new Error('No asset to sell');
   const qty=holding.qty,proceeds=qty*price,pnl=qty*(price-holding.avgEntry);
-  addCoins(s,proceeds);s.marketHoldings=holdings.filter(x=>x.coinId!==coinId);s.marketHistory=Array.isArray(s.marketHistory)?s.marketHistory:[];
+  s.coins=Math.min(1e100,s.coins+proceeds);s.marketHoldings=holdings.filter(x=>x.coinId!==coinId);s.marketHistory=Array.isArray(s.marketHistory)?s.marketHistory:[];
   s.marketHistory.push({coinId,side:'sell',qty,price,total:proceeds,pnl,at:now});delta=proceeds;meta={coinId,qty,price,proceeds,pnl};
  }else if(action==='open_futures'){
   const coinId=String(payload.coinId||''),side=String(payload.side||''),stake=num(payload.stake),leverage=Math.floor(num(payload.leverage,1));
@@ -199,7 +202,7 @@ async function applyAction(s,row,action,payload,now,client){
   if(!pos)throw new Error('Position not found');
   const price=await marketPrice(client,pos.coinId),hit=pos.side==='long'?price<=pos.liquidationPrice:price>=pos.liquidationPrice;
   const move=(price/pos.entry-1)*(pos.side==='long'?1:-1),pnl=hit?-pos.stake:Math.max(-pos.stake,pos.qty*(price-pos.entry)*(pos.side==='long'?1:-1)),payout=hit?0:Math.max(0,pos.stake+pnl);
-  addCoins(s,payout);s.total=Math.min(1e100,s.total+Math.max(0,pnl));pos.closedAt=now;pos.exit=price;pos.pnl=pnl;pos.payout=payout;pos.liquidated=hit;
+  s.coins=Math.min(1e100,s.coins+payout);s.total=Math.min(1e100,s.total+Math.max(0,pnl));pos.closedAt=now;pos.exit=price;pos.pnl=pnl;pos.payout=payout;pos.liquidated=hit;
   delta=payout;meta={id,price,pnl,payout,liquidated:hit};
  }else throw new Error('Unsupported action');
  s.lg=leagueIndex(s.total);s.ts=now;
@@ -249,7 +252,7 @@ export default async function handler(req,res){
   return send(res,200,response);
  }catch(error){
   const msg=String(error?.message||'');
-  const status=error?.status===429?429:(/already|not completed|not unlocked|maxed|Not enough|exhausted|unavailable|Unknown|limit reached|No asset|Position not found|Invalid order|Market price/i.test(msg)?409:503);
+  const status=error?.status===429?429:(/already|not completed|not unlocked|maxed|Not enough|exhausted|unavailable|Unknown|limit reached|No asset|Position not found|Invalid order|Invalid order size|Market price/i.test(msg)?409:503);
   if(status===503)console.error('Game API error:',msg);
   return send(res,status,{ok:false,error:status===429?'Слишком много запросов':status===409?msg:'Game service temporarily unavailable'});
  }
