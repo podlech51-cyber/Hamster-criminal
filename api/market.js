@@ -13,7 +13,12 @@ const COINS = [
   { id:'burrow', symbol:'BUR', name:'Норка', emoji:'🏚️', start:7.2, vol:0.75 },
   { id:'hamx', symbol:'HAMX', name:'HamsterX', emoji:'⚡', start:120, vol:1.25 },
   { id:'cheese', symbol:'CHEESE', name:'Сыркоин', emoji:'🧀', start:0.35, vol:1.1 },
-  { id:'diamond', symbol:'DIAM', name:'Алмаз', emoji:'💎', start:1000, vol:0.65 }
+  { id:'diamond', symbol:'DIAM', name:'Алмаз', emoji:'💎', start:1000, vol:0.65 },
+  { id:'dust', symbol:'DUST', name:'Пыльца', emoji:'✨', start:0.00234, vol:2.0 },
+  { id:'crumb', symbol:'CRMB', name:'Крошка', emoji:'🍞', start:0.075, vol:1.7 },
+  { id:'crown', symbol:'CROWN', name:'Корона', emoji:'👑', start:12500, vol:0.85 },
+  { id:'vault', symbol:'VAULT', name:'Хранилище', emoji:'🏦', start:2400000, vol:0.7 },
+  { id:'empire', symbol:'EMPR', name:'Империя', emoji:'🌌', start:1250000000, vol:0.95 }
 ];
 
 let pool;
@@ -117,6 +122,9 @@ async function advanceMarket(query={}){
     await client.query('BEGIN');
     const locked=await client.query('SELECT state FROM hc_market_state WHERE id=1 FOR UPDATE');
     state=typeof locked.rows[0].state==='string'?JSON.parse(locked.rows[0].state):locked.rows[0].state;
+    // Add newly listed assets without touching existing coin prices or market history.
+    const known=new Set(state.coins.map(c=>c.id));
+    for(const cfg of COINS){if(!known.has(cfg.id))state.coins.push({id:cfg.id,price:cfg.start,trend:0,regime:'sideways',regimeUntil:state.tick+int(20,80),anchor:cfg.start,vol:cfg.vol});}
     const end=Math.min(targetTick,state.tick+HISTORY_TICKS);
     const rows=[];
     for(let tick=state.tick+1;tick<=end;tick++){
