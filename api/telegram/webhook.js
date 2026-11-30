@@ -1,4 +1,4 @@
-const APP_URL='https://hc-7m4q9x2k.vercel.app/?v=20261130-17';
+const APP_URL='https://hc-7m4q9x2k.vercel.app/?v=20261130-18';
 const BOT_TOKEN=process.env.TELEGRAM_BOT_TOKEN;
 async function telegram(method,payload){
   if(!BOT_TOKEN) throw new Error('TELEGRAM_BOT_TOKEN is missing');
