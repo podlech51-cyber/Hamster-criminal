@@ -183,6 +183,12 @@ button,.nav button,.tile{touch-action:manipulation}.stage{touch-action:none;-web
 .lite .ham img{filter:none}.lite .nav,.lite .sh{-webkit-backdrop-filter:none;backdrop-filter:none}
 .ms{display:block;color:var(--gold);font-size:10px;font-weight:600;margin-top:2px}.mnote{margin:8px 0 2px;padding:7px 10px;border-radius:12px;background:rgba(255,210,63,.1);color:var(--gold);font-size:12px;text-align:center}.et small{display:inline}
 .secret-input{display:block;width:100%;margin:12px 0 8px;padding:14px;border-radius:13px;border:1px solid #3a3e46;background:#101113;color:#fff;font:600 16px Rubik;outline:none}.secret-input:focus{border-color:var(--gold);box-shadow:0 0 0 2px rgba(255,210,63,.16)}.secret-input::placeholder{color:var(--mute)}
+
+/* ---------- Общая биржа ---------- */
+.market-tabs{display:flex;gap:7px;margin:8px 0 14px}.market-tabs button{flex:1;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);color:var(--mute);font:700 13px Rubik}.market-tabs button.on{background:var(--c2);color:var(--foam);border-color:#3a4258}
+.market-head{display:flex;justify-content:space-between;align-items:center;margin:8px 0 12px}.market-head small{color:var(--mute)}.market-live{color:#48d7a1;font-size:11px;font-weight:700}.market-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.market-coin{min-width:0;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:10px;color:var(--foam);cursor:pointer}.market-coin.on{border-color:var(--gold);background:#24231d}.market-coin-top{display:flex;align-items:center;gap:7px}.market-coin-icon{font-size:22px}.market-coin-name{min-width:0;flex:1}.market-coin-name b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.market-coin-name small{font-size:10px;color:var(--mute)}.market-price{font-size:15px;font-weight:800;margin-top:8px}.market-change{font-size:11px;font-weight:700;margin-top:2px}.market-change.up{color:#39d69b}.market-change.down{color:#ff626d}.market-spark{width:100%;height:30px;display:block;margin-top:5px}
+.market-detail{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}.market-detail-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.market-detail-head h3{font-size:17px;margin:0}.market-detail-head small{color:var(--mute)}.market-big-price{font-size:24px;font-weight:800;margin:8px 0 2px}.market-chart{height:190px;margin:8px -3px 12px}.market-chart svg{width:100%;height:100%;display:block;overflow:visible}.market-note{font-size:11px;color:var(--mute);margin:8px 0}.market-trade{border-top:1px solid var(--line);padding-top:12px}.market-trade label{display:block;color:var(--mute);font-size:11px;margin-bottom:6px}.market-trade input{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:12px;background:#10131a;color:var(--foam);font:700 16px Rubik;outline:none}.market-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}.market-actions button,.market-close{border:0;border-radius:11px;padding:12px 8px;font:700 12px Rubik;color:#07130f;background:#39d69b}.market-actions button.short{background:#ff626d;color:#210609}.market-actions button:disabled{opacity:.4}.market-section{font-size:13px;font-weight:800;margin:16px 0 8px}.market-position{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px;margin:7px 0;display:flex;align-items:center;gap:8px}.market-position-main{flex:1;min-width:0}.market-position-main b{font-size:12px}.market-position-main small{display:block;color:var(--mute);font-size:10px;margin-top:3px}.market-position-pnl{font-size:12px;font-weight:800;text-align:right}.market-close{padding:8px 10px;font-size:10px;background:#343b4b;color:var(--foam)}.market-empty{border:1px dashed var(--line);border-radius:12px;padding:16px;text-align:center;color:var(--mute);font-size:12px}.market-foot{font-size:10px;color:var(--mute);line-height:1.45;margin:12px 2px}
 </style></head>
 <body>
 <div class="app">
@@ -237,10 +243,10 @@ const DEF={c:CLICK,h:HOUR,e:ENG};
 
 const KEY='jake_clicker_v4';
 try{localStorage.removeItem('jake_clicker_v3');localStorage.removeItem('jake_clicker_v2')}catch(e){}
-const def=()=>({coins:0,total:0,taps:0,en:1000,lc:Array(10).fill(0),lh:Array(HOUR.length).fill(0),le:[0,0,0],ts:Date.now(),dr:{d:0,last:''},maxS:0,bt:0,coco:0,fd:[0,0,0,0,0],ci:0,sw:0,tk:{},lg:0,dq:{d:'',fe:0,tb:0},lr:{}});
+const def=()=>({coins:0,total:0,taps:0,en:1000,lc:Array(10).fill(0),lh:Array(HOUR.length).fill(0),le:[0,0,0],ts:Date.now(),dr:{d:0,last:''},maxS:0,bt:0,coco:0,fd:[0,0,0,0,0],ci:0,sw:0,tk:{},lg:0,dq:{d:'',fe:0,tb:0},lr:{},trades:[]});
 let S=def();
 try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.lc&&r.lh&&r.le&&r.lc.length==10&&r.le.length==3){const savedHour=Array.isArray(r.lh)?r.lh:[];S=Object.assign(S,r);S.lh=Array.from({length:HOUR.length},(_,i)=>Math.max(0,Math.floor(Number(savedHour[i])||0)))}}catch(e){}
-S.sw=S.sw?1:0;
+S.sw=S.sw?1:0;S.trades=Array.isArray(S.trades)?S.trades:[];
 let bump=0,tx=0,ty=0,tt,boostUntil=0,boostMul=7,scr='ex',M='1',sheetFn=null,sk='h',si=0,coT=0,arm=0;
 const LV=()=>({c:S.lc,h:S.lh,e:S.le});
 const tapPow=()=>(Date.now()<boostUntil?boostMul:1)*(1+CLICK.reduce((a,x,i)=>a+x.v*S.lc[i],0));
@@ -294,7 +300,7 @@ function sheetSettings(){openSheet(()=>'<h3>Настройки</h3><p class="mu"
 act.reset=()=>{if(!arm){arm=1;refresh();setTimeout(()=>{arm=0;refresh()},3500)}else{arm=0;try{localStorage.removeItem(KEY)}catch(x){}S=def();rates();closeSheet();go(scr);toast('Прогресс сброшен')}};
 /* ---------- экраны ---------- */
 let mc=0,tiles=[];
-function go(s){scr=s;$$('.scr').forEach(e=>e.classList.toggle('on',e.id==='s-'+s));$$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));({mine:rMine,invest:rInvest,tasks:rTasks,boost:rBoost,lg:rLg})[s]?.()}
+function go(s){scr=s;$('.scr').forEach(e=>e.classList.toggle('on',e.id==='s-'+s));$('.nav button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));({mine:rMine,invest:rInvest,tasks:rTasks,boost:rBoost,lg:rLg})[s]?.();if(s==='invest'&&exchangeTab==='trade')loadMarket()}
 $('.nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.s)};$('#bbtn').onclick=()=>go('boost');$('#gear').onclick=sheetSettings;$('#lgBtn').onclick=()=>go('lg');
 const CATS=HRANGE.filter((r,i)=>i!==3&&i!==4).map(r=>[r[0],'h',r[1],r[2]]).concat(EXTRA_BUSINESS.map(r=>[r[0],'h',r[1],r[2]])).concat([['Сила лапок','c',0,10]]);
 const ICATS=[{name:'Крипта',ranges:[BASE_INV.crypto,EXTRA_INV.crypto]},{name:'Акции',ranges:[BASE_INV.stocks,EXTRA_INV.stocks]}];let ic=0;
@@ -305,12 +311,76 @@ function rMine(){const el=$('#s-mine'),[nm,k,a,e]=CATS[mc];
   b.innerHTML='<div class="th"><span class="ti">'+it.ic+'</span><b>'+it.n+'</b></div><div class="tp"><small>'+(k==='h'?'Прибыль в час':'За клик')+'</small><span class="pv"><em class="mc">🐹</em>+'+fmt(it.v)+'</span>'+(it.m?'<span class="ms">'+(l>=it.ml?'✨ усилено ×'+String(it.m).replace('.',','):'⭐ ×'+String(it.m).replace('.',',')+' на '+it.ml+' ур.')+'</span>':'')+'</div><div class="tf"><span class="lv">ур. '+l+'</span><span class="p"><em class="mc">🐹</em>'+fmt(it.b*Math.pow(it.g,l))+'</span></div>';
   b.onclick=()=>sheetItem(k,i);g.appendChild(b);tiles.push([b,k,i])}
  el.querySelector('.pills').onclick=ev=>{const b=ev.target.closest('button');if(b){mc=+b.dataset.t;rMine()}}}
-function rInvest(){const el=$('#s-invest'),cat=ICATS[ic],ids=cat.ranges.flatMap(([a,b])=>Array.from({length:b-a},(_,j)=>a+j));
- el.innerHTML=balHead('Общий доход в час','+'+fmt(perHour()))+'<h4>КРИПТОВАЛЮТА И АКЦИИ</h4><div class="pills">'+ICATS.map((x,j)=>'<button data-i="'+j+'" class="'+(j===ic?'on':'')+'">'+x.name+'</button>').join('')+'</div><div class="grid" id="igrid"></div>';
+
+let exchangeTab='trade',marketData=null,marketLoading=false,marketError='',selectedMarketCoin='homa',tradeInput='100';
+function rInvest(){
+ const el=$('#s-invest');
+ el.innerHTML=balHead('Общий доход в час','+'+fmt(perHour()))+
+ '<div class="market-tabs"><button data-exchange-tab="trade" class="'+(exchangeTab==='trade'?'on':'')+'">📊 Торговля</button><button data-exchange-tab="income" class="'+(exchangeTab==='income'?'on':'')+'">🏦 Доходность</button></div><div id="exchange-content"></div>';
+ if(exchangeTab==='trade')renderMarket();else renderInvestUpgrades();
+ el.querySelector('.market-tabs').onclick=e=>{const b=e.target.closest('[data-exchange-tab]');if(b){exchangeTab=b.dataset.exchangeTab;rInvest();if(exchangeTab==='trade')loadMarket()}};
+ el.onclick=e=>{
+  const coin=e.target.closest('[data-coin]');if(coin){selectedMarketCoin=coin.dataset.coin;renderMarket();return}
+  const side=e.target.closest('[data-side]');if(side){openMarketTrade(side.dataset.side);return}
+  const close=e.target.closest('[data-close-trade]');if(close){closeMarketTrade(close.dataset.closeTrade);return}
+ };
+ el.oninput=e=>{if(e.target.id==='marketStake')tradeInput=e.target.value};
+}
+function renderInvestUpgrades(){
+ const el=$('#exchange-content'),cat=ICATS[ic],ids=cat.ranges.flatMap(([a,b])=>Array.from({length:b-a},(_,j)=>a+j));
+ el.innerHTML='<h4>КРИПТОВАЛЮТА И АКЦИИ</h4><div class="pills">'+ICATS.map((x,j)=>'<button data-i="'+j+'" class="'+(j===ic?'on':'')+'">'+x.name+'</button>').join('')+'</div><div class="grid" id="igrid"></div>';
  const g=$('#igrid');tiles=[];for(const i of ids){const it=HOUR[i],l=S.lh[i],b=document.createElement('button');b.className='tile';
   b.innerHTML='<div class="th"><span class="ti">'+it.ic+'</span><b>'+it.n+'</b></div><div class="tp"><small>Прибыль в час</small><span class="pv"><em class="mc">🐹</em>+'+fmt(it.v)+'</span>'+(it.m?'<span class="ms">'+(l>=it.ml?'✨ усилено ×'+String(it.m).replace('.',','):'⭐ ×'+String(it.m).replace('.',',')+' на 10 ур.')+'</span>':'')+'</div><div class="tf"><span class="lv">ур. '+l+'</span><span class="p"><em class="mc">🐹</em>'+fmt(it.b*Math.pow(it.g,l))+'</span></div>';
   b.onclick=()=>sheetItem('h',i);g.appendChild(b);tiles.push([b,'h',i])}
- el.querySelector('.pills').onclick=ev=>{const b=ev.target.closest('button');if(b){ic=+b.dataset.i;rInvest()}}}
+ el.querySelector('.pills').onclick=ev=>{const b=ev.target.closest('button');if(b){ic=+b.dataset.i;rInvest()}}
+}
+function marketPrice(v){if(v<0.01)return v.toFixed(6);if(v<1)return v.toFixed(4);if(v<100)return v.toFixed(2);return fmt(v)}
+function marketSpark(id){
+ const a=marketData?.candles?.[id]||[];if(a.length<2)return '';
+ const vals=a.map(x=>x.c),lo=Math.min(...vals),hi=Math.max(...vals),span=hi-lo||1;
+ const pts=vals.map((v,i)=>(i/(vals.length-1)*100)+','+(27-(v-lo)/span*24)).join(' ');
+ const up=vals.at(-1)>=vals[0];
+ return '<svg class="market-spark" viewBox="0 0 100 30" preserveAspectRatio="none"><polyline points="'+pts+'" fill="none" stroke="'+(up?'#39d69b':'#ff626d')+'" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'
+}
+function marketCandles(id){
+ const a=marketData?.candles?.[id]||[];if(!a.length)return '<div class="market-empty">График загружается…</div>';
+ const lo=Math.min(...a.map(x=>x.l)),hi=Math.max(...a.map(x=>x.h)),span=hi-lo||1,w=700,h=190,pad=8,step=(w-2*pad)/a.length,bw=Math.max(2,step*.62);
+ const y=v=>h-pad-(v-lo)/span*(h-2*pad);
+ let svg='';
+ a.forEach((c,i)=>{const x=pad+i*step+step/2,up=c.c>=c.o,col=up?'#39d69b':'#ff626d',top=Math.min(y(c.o),y(c.c)),body=Math.max(1.5,Math.abs(y(c.o)-y(c.c)));svg+='<line x1="'+x+'" y1="'+y(c.h)+'" x2="'+x+'" y2="'+y(c.l)+'" stroke="'+col+'" stroke-width="1.4"/><rect x="'+(x-bw/2)+'" y="'+top+'" width="'+bw+'" height="'+body+'" rx=".6" fill="'+col+'"/>'});
+ return '<svg viewBox="0 0 700 190" preserveAspectRatio="none" role="img" aria-label="Свечной график '+id+'"><line x1="0" y1="95" x2="700" y2="95" stroke="#343a46" stroke-dasharray="3 5"/>'+svg+'</svg>'
+}
+function renderMarket(){
+ const root=$('#exchange-content');if(!root)return;
+ if(!marketData){root.innerHTML='<div class="market-empty">'+(marketLoading?'Подключаем общий рынок…':(marketError||'Загружаем котировки…'))+'</div>';return}
+ const coin=marketData.coins.find(x=>x.id===selectedMarketCoin)||marketData.coins[0];selectedMarketCoin=coin.id;
+ const change=coin.change1h||0,changeClass=change>=0?'up':'down',active=S.trades.filter(x=>!x.closedAt),history=S.trades.filter(x=>x.closedAt).slice(-8).reverse();
+ const list=marketData.coins.map(c=>'<button class="market-coin '+(c.id===coin.id?'on':'')+'" data-coin="'+c.id+'"><div class="market-coin-top"><span class="market-coin-icon">'+c.emoji+'</span><span class="market-coin-name"><b>'+c.name+'</b><small>'+c.symbol+'</small></span></div><div class="market-price">'+marketPrice(c.price)+' 🐹</div><div class="market-change '+((c.change1h||0)>=0?'up':'down')+'">'+((c.change1h||0)>=0?'+':'')+(c.change1h||0).toFixed(2)+'% · 1 ч</div>'+marketSpark(c.id)+'</button>').join('');
+ const activeHtml=active.length?active.map(p=>{const c=marketData.coins.find(x=>x.id===p.coinId),move=(c.price/p.entry-1)*(p.side==='long'?1:-1),pnl=p.stake*move;return '<div class="market-position"><div class="market-position-main"><b>'+c.emoji+' '+c.name+' · '+(p.side==='long'?'ЛОНГ':'ШОРТ')+'</b><small>Ставка '+fmt(p.stake)+' · вход '+marketPrice(p.entry)+'</small></div><div class="market-position-pnl '+(pnl>=0?'up':'down')+'">'+(pnl>=0?'+':'')+fmt(pnl)+'</div><button class="market-close" data-close-trade="'+p.id+'">Закрыть</button></div>'}).join(''):'<div class="market-empty">Открытых сделок пока нет</div>';
+ const historyHtml=history.length?history.map(p=>'<div class="market-position"><div class="market-position-main"><b>'+p.coinName+' · '+(p.side==='long'?'ЛОНГ':'ШОРТ')+'</b><small>Закрыта · ставка '+fmt(p.stake)+'</small></div><div class="market-position-pnl '+(p.pnl>=0?'up':'down')+'">'+(p.pnl>=0?'+':'')+fmt(p.pnl)+'</div></div>').join(''):'';
+ root.innerHTML='<div class="market-head"><small>Единый рынок · обновление каждые 15 секунд</small><span class="market-live">● LIVE</span></div><div class="market-grid">'+list+'</div><div class="market-detail"><div class="market-detail-head"><div><h3>'+coin.emoji+' '+coin.name+' <small>'+coin.symbol+'</small></h3><small>Свечи · интервал 15 секунд</small></div><span class="market-change '+changeClass+'">'+(change>=0?'+':'')+change.toFixed(2)+'%</span></div><div class="market-big-price">'+marketPrice(coin.price)+' <small>🐹</small></div><div class="market-chart">'+marketCandles(coin.id)+'</div><div class="market-note">'+(coin.event?'⚠️ '+coin.event:'Движение: '+({bull:'восходящий тренд',bear:'нисходящий тренд',flat:'боковое движение',sideways:'нейтральный рынок'}[coin.trend]||'рынок открыт'))+'</div><div class="market-trade"><label for="marketStake">Сумма сделки · доступно '+fmt(S.coins)+' 🐹</label><input id="marketStake" type="number" min="1" step="1" value="'+String(tradeInput).replace(/[^0-9.]/g,'')+'" inputmode="decimal"><div class="market-actions"><button data-side="long" '+(Number(tradeInput)>S.coins?'disabled':'')+'>↗ Купить · рост</button><button class="short" data-side="short" '+(Number(tradeInput)>S.coins?'disabled':'')+'>↘ Продать · падение</button></div></div></div><div class="market-section">ОТКРЫТЫЕ СДЕЛКИ ('+active.length+')</div>'+activeHtml+(historyHtml?'<div class="market-section">ИСТОРИЯ СДЕЛОК</div>'+historyHtml:'')+'<div class="market-foot">Котировки общие для всех игроков. Цена меняется на сервере каждые 15 секунд: возможны длительные тренды, затишье, скачки и обвалы. Сделка фиксирует цену входа; при закрытии рассчитывается результат относительно текущей цены.</div>';
+}
+async function loadMarket(){
+ if(marketLoading)return;marketLoading=true;marketError='';
+ try{const r=await fetch('/api/market',{cache:'no-store',headers:{'Accept':'application/json'}});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||'Биржа недоступна');marketData=d;if(scr==='invest'&&exchangeTab==='trade')renderMarket()}
+ catch(e){marketError='Не удалось получить котировки. Попробуй обновить биржу.';if(scr==='invest'&&exchangeTab==='trade')renderMarket()}
+ finally{marketLoading=false}
+}
+function openMarketTrade(side){
+ if(!marketData)return;const amount=Math.floor(Number(tradeInput)),coin=marketData.coins.find(x=>x.id===selectedMarketCoin);
+ if(!Number.isFinite(amount)||amount<=0){toast('Укажи сумму сделки');return}
+ if(amount>S.coins){toast('Не хватает хамстеркоинов');return}
+ S.coins-=amount;S.trades.push({id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),coinId:coin.id,coinName:coin.name,side,stake:amount,entry:coin.price,openedAt:Date.now()});
+ save();rInvest();toast((side==='long'?'ЛОНГ':'ШОРТ')+' открыт: '+fmt(amount)+' 🐹')
+}
+function closeMarketTrade(id){
+ const p=S.trades.find(x=>x.id===id&&!x.closedAt);if(!p||!marketData)return;
+ const coin=marketData.coins.find(x=>x.id===p.coinId);if(!coin)return;
+ const move=(coin.price/p.entry-1)*(p.side==='long'?1:-1),pnl=p.stake*move,payout=Math.max(0,p.stake+pnl);
+ S.coins+=payout;S.total+=Math.max(0,pnl);p.closedAt=Date.now();p.exit=coin.price;p.pnl=pnl;p.payout=payout;
+ save();rInvest();toast((pnl>=0?'Прибыль +':'Убыток ')+fmt(Math.abs(pnl))+' 🐹')
+}
+setInterval(()=>{if(scr==='invest'&&exchangeTab==='trade'&&!document.hidden)loadMarket()},15000);
 const TASKS=[['Первые 100 тапов','🖐️',()=>S.taps,100,500],['1 000 тапов','👆',()=>S.taps,1e3,5e3],['10 000 тапов','💥',()=>S.taps,1e4,1e5],['Купи 10 улучшений','🛒',()=>S.bt,10,1e4],['Купи 50 улучшений','🏬',()=>S.bt,50,5e5],['Заработай 1 млн','💰',()=>S.total,1e6,5e4],['Заработай 1 млрд','🏦',()=>S.total,1e9,5e6],['Поймай 5 золотых семечек','🌻',()=>S.coco,5,1e5],['Достигни лиги «Накопитель»','🐹',()=>S.lg,LGN.indexOf('Накопитель'),25e3],['Достигни лиги «Магнат»','🎩',()=>S.lg,LGN.indexOf('Магнат'),5e6],['Серия входов 7 дней','📅',()=>S.maxS,7,5e5]];
 function rTasks(){const i=drInfo(),f=S.fd.filter(Boolean).length;
  $('#s-tasks').innerHTML='<div class="ehero"><span class="eico">🪙</span><h2>Заработай монеты</h2></div><h4>Ежедневные задания</h4><div class="card"><span class="ic">📅</span><div class="tx"><b>Ежедневная награда</b><small>'+(i.done?'Получена · серия '+S.dr.d+' дн.':'Забери награду за день '+i.day)+'</small></div><button class="btn'+(i.done?' off':'')+'" data-g="daily">'+(i.done?'Ок':'Забрать')+'</button></div><div class="card"><span class="ic">🔐</span><div class="tx"><b>Секретный код</b><small>'+(S.ci?'Разгадан ✓':'Найди буквы в игре: '+f+'/5')+'</small></div><button class="btn'+(S.ci?' off':'')+'" data-g="cipher">'+(S.ci?'Ок':'Ввести')+'</button></div><h4>Список заданий</h4>'
