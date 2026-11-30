@@ -241,12 +241,11 @@ export default async function handler(req,res){
    if(actionTokens<1){const err=new Error('Too many requests');err.status=429;throw err}
    actionTokens-=1;row.action_refill_ms=now;row.action_tokens=actionTokens;
    if(action==='init'&&!state._initialized){
-    state=cleanLegacy(body.legacyState);state._initialized=true;
+    // New profiles always start from a clean server-generated state.
+    // Never accept balances, upgrades, tasks, energy, portfolios or positions from the browser.
+    state=defaultState();state._initialized=true;state._createdByServerAt=now;
     row.last_sync_ms=now;row.tap_refill_ms=now;row.tap_tokens=TOKEN_CAP;
-    // One-time migration is explicitly tagged because old local-only progress cannot be cryptographically verified.
-    state._legacyImportedAt=now;
-    row.risk_score=(row.risk_score||0)+1;
-    await client.query('INSERT INTO hc_game_security_events(user_id,event,details) VALUES($1,$2,$3::jsonb)',[identity.id,'legacy_import',{coins:state.coins,taps:state.taps,upgrades:state.bt}]);
+    await client.query('INSERT INTO hc_game_security_events(user_id,event,details) VALUES($1,$2,$3::jsonb)',[identity.id,'server_profile_created',JSON.stringify({legacyPayloadIgnored:!!body.legacyState})]);
    }else{
     if(action==='init'){accrue(state,row,now);row.last_sync_ms=now}
     else{
