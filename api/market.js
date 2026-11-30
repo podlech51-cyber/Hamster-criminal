@@ -1,8 +1,8 @@
 import { Pool, neonConfig } from '@neondatabase/serverless';
 
-const TICK_MS = 15000;
-const HISTORY_TICKS = 5760;
-const CHART_TICKS = 120;
+const TICK_MS = 1000;
+const HISTORY_TICKS = 86400;
+const CHART_TICKS = 240;
 const COINS = [
   { id:'homa', symbol:'HOMA', name:'Хома', emoji:'🐹', start:100, vol:1.0 },
   { id:'seed', symbol:'SEED', name:'Семечко', emoji:'🌻', start:2.4, vol:1.35 },
@@ -125,6 +125,8 @@ async function advanceMarket(query={}){
     // Add newly listed assets without touching existing coin prices or market history.
     const known=new Set(state.coins.map(c=>c.id));
     for(const cfg of COINS){if(!known.has(cfg.id))state.coins.push({id:cfg.id,price:cfg.start,trend:0,regime:'sideways',regimeUntil:state.tick+int(20,80),anchor:cfg.start,vol:cfg.vol});}
+    // Avoid a huge catch-up transaction after a long idle period; preserve current prices and resume with fresh live candles.
+    if(targetTick-state.tick>3600) state.tick=targetTick-CHART_TICKS;
     const end=Math.min(targetTick,state.tick+HISTORY_TICKS);
     const rows=[];
     for(let tick=state.tick+1;tick<=end;tick++){
@@ -148,7 +150,7 @@ async function advanceMarket(query={}){
     throw error;
   }finally{client.release()}
   const hist=await p.query('SELECT tick,coin_id,open,high,low,close,volume,event FROM hc_market_candles WHERE tick >= $1 ORDER BY tick ASC, coin_id ASC',[state.tick-CHART_TICKS+1]);
-  const hour=await p.query('SELECT DISTINCT ON (coin_id) coin_id,close FROM hc_market_candles WHERE tick <= $1 ORDER BY coin_id,tick DESC',[state.tick-240]);
+  const hour=await p.query('SELECT DISTINCT ON (coin_id) coin_id,close FROM hc_market_candles WHERE tick <= $1 ORDER BY coin_id,tick DESC',[state.tick-3600]);
   const hourMap=Object.fromEntries(hour.rows.map(r=>[r.coin_id,Number(r.close)]));
   const candles=Object.fromEntries(COINS.map(c=>[c.id,[]]));
   for(const r of hist.rows) candles[r.coin_id].push({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''});
@@ -158,15 +160,21 @@ async function advanceMarket(query={}){
     return {...COINS.find(x=>x.id===c.id),price:c.price,change1h,trend:c.regime,event:(candles[c.id].at(-1)?.event)||''};
   });
   const requestedCoin=COINS.some(c=>c.id===String(query?.coin||''))?String(query.coin):COINS[0].id;
-  const requestedRange=({ '1h':240, '6h':1440, '24h':HISTORY_TICKS })[String(query?.range||'1h')]?String(query.range):'1h';
-  const rangeTicks=({ '1h':240, '6h':1440, '24h':HISTORY_TICKS })[requestedRange];
+  const timeframe=String(query?.range||'1s');
+  const validTimeframes=['1s','1m','15m','1h','1d'];
+  const requestedRange=validTimeframes.includes(timeframe)?timeframe:'1s';
+  const tfSeconds=({'1s':1,'1m':60,'15m':900,'1h':3600,'1d':86400})[requestedRange];
+  const rangeTicks=({'1s':240,'1m':14400,'15m':86400,'1h':86400,'1d':86400})[requestedRange];
   const rawChart=await p.query('SELECT tick,open,high,low,close,volume,event FROM hc_market_candles WHERE coin_id=$1 AND tick >= $2 ORDER BY tick ASC',[requestedCoin,state.tick-rangeTicks+1]);
   const chartRows=rawChart.rows.map(r=>({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
-  const bucketSize=Math.max(1,Math.ceil(chartRows.length/240)),selectedCandles=[];
-  for(let i=0;i<chartRows.length;i+=bucketSize){
-    const group=chartRows.slice(i,i+bucketSize);
-    selectedCandles.push({t:group.at(-1).t,o:group[0].o,h:Math.max(...group.map(x=>x.h)),l:Math.min(...group.map(x=>x.l)),c:group.at(-1).c,v:group.reduce((n,x)=>n+x.v,0),event:group.map(x=>x.event).filter(Boolean).join(' · ')});
+  const buckets=new Map();
+  for(const candle of chartRows){
+    const bucket=Math.floor(candle.t/tfSeconds);
+    const prior=buckets.get(bucket);
+    if(!prior)buckets.set(bucket,{t:candle.t,o:candle.o,h:candle.h,l:candle.l,c:candle.c,v:candle.v,event:candle.event});
+    else{prior.t=candle.t;prior.h=Math.max(prior.h,candle.h);prior.l=Math.min(prior.l,candle.l);prior.c=candle.c;prior.v+=candle.v;if(candle.event)prior.event=prior.event?prior.event+' · '+candle.event:candle.event;}
   }
+  const selectedCandles=Array.from(buckets.values());
   return {ok:true,tick:state.tick,serverTime:Date.now(),tickSeconds:TICK_MS/1000,coins,candles,selectedCoin:requestedCoin,range:requestedRange,selectedCandles};
 }
 function send(res,status,data){
