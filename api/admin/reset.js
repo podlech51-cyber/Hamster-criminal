@@ -11,7 +11,7 @@ export default async function handler(req,res){
   try{
     if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL missing');
     pool=new Pool({connectionString:process.env.DATABASE_URL,max:1});
-    client=await pool.connect();await client.query('BEGIN');
+    client=await pool.connect();await client.query('CREATE TABLE IF NOT EXISTS hamster_players (telegram_id TEXT PRIMARY KEY, username TEXT, first_name TEXT, state JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(), request_window_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), request_count INTEGER NOT NULL DEFAULT 0, tap_window_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), tap_count INTEGER NOT NULL DEFAULT 0, last_coco_at TIMESTAMPTZ)');await client.query('CREATE TABLE IF NOT EXISTS hamster_action_log (telegram_id TEXT NOT NULL, request_id TEXT NOT NULL, response JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY (telegram_id, request_id))');await client.query('BEGIN');
     await client.query('DELETE FROM hamster_action_log');
     const result=await client.query('DELETE FROM hamster_players');
     await client.query('COMMIT');

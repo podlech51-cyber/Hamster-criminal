@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { Pool, neonConfig } from '@neondatabase/serverless';
 import ws from 'ws';
-import { CLICK, HOUR, ENG, LGT, LGN, TASKS, DAILY_FIXED, DAILY_MULT, CIPHER_TARGET } from './game-config.js';
+import { CLICK, HOUR, ENG, LGT, LGN, TASKS, DAILY_FIXED, DAILY_MULT, CIPHER_TARGET } from '../lib/game-config.js';
 
 neonConfig.webSocketConstructor = ws;
 
