@@ -201,7 +201,7 @@ button,.nav button,.tile{touch-action:manipulation}.stage{touch-action:none;-web
 <div class="sheet" id="sheet"><div class="sh" id="shc"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script>
-(function(){
+(async function(){
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const SUF=['','K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc'];
 function fmt(n){if(!isFinite(n))return'∞';if(n<1000)return n<10&&n%1?(Math.round(n*10)/10+'').replace('.',','):''+Math.floor(n);
@@ -219,10 +219,15 @@ HC.forEach(c=>{const s=HOUR.length,L=c[3];L.forEach((x,k)=>{const sp=x.indexOf('
 const ENG=[{ic:'🥜',n:'Защёчные запасы',d:'+200 к максимуму энергии',b:800,g:1.45,max:20},{ic:'🎠',n:'Бег в колесе',d:'+0,1 энергии в секунду',b:2000,g:1.7,max:12},{ic:'🛏️',n:'Сон в норке',d:'+1 час дохода, пока тебя нет',b:2e4,g:3,max:10}];
 const DEF={c:CLICK,h:HOUR,e:ENG};
 
-const TG=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null;
-const TG_INIT=TG&&typeof TG.initData==='string'?TG.initData:'';
+let TG=null,TG_INIT='';
+for(let attempt=0;attempt<50;attempt++){
+ TG=window.Telegram&&window.Telegram.WebApp?window.Telegram.WebApp:null;
+ TG_INIT=TG&&typeof TG.initData==='string'?TG.initData:'';
+ if(TG_INIT)break;
+ await new Promise(resolve=>setTimeout(resolve,100));
+}
 const TELEGRAM_MODE=!!TG_INIT;
-if(!TELEGRAM_MODE){document.body.innerHTML='<div style="min-height:100dvh;display:grid;place-items:center;padding:24px;background:#08090b;color:white;font:16px Rubik,system-ui;text-align:center"><div><div style="font-size:48px">🐹</div><h2>Хамстер Криминал</h2><p>Игра доступна через Telegram-бота.</p><a href="https://t.me/Hmstrcriminalbot" style="display:inline-block;background:#ffd23f;color:#241500;padding:14px 22px;border-radius:12px;text-decoration:none;font-weight:800">Открыть бота</a></div></div>';return}
+if(!TELEGRAM_MODE){document.body.innerHTML='<div style="min-height:100dvh;display:grid;place-items:center;padding:24px;background:#08090b;color:white;font:16px Rubik,system-ui;text-align:center"><div><div style="font-size:48px">🐹</div><h2>Хамстер Криминал</h2><p>Не удалось получить данные Telegram. Открой игру кнопкой «Играть» в боте.</p><a href="https://t.me/Hmstrcriminalbot" style="display:inline-block;background:#ffd23f;color:#241500;padding:14px 22px;border-radius:12px;text-decoration:none;font-weight:800">Открыть бота</a><button onclick="location.reload()" style="display:block;margin:14px auto 0;background:#2a2d33;color:white;border:0;border-radius:12px;padding:12px 18px;font-weight:700">Повторить</button></div></div>';return}
 let cloudReady=false,actionChain=Promise.resolve(),cloudWarningShown=false;
 const def=()=>({coins:0,total:0,taps:0,en:1000,lc:Array(10).fill(0),lh:Array(HOUR.length).fill(0),le:[0,0,0],ts:Date.now(),dr:{d:0,last:''},maxS:0,bt:0,coco:0,fd:[0,0,0,0,0],ci:0,tk:{},lg:0,dq:{d:'',fe:0,tb:0,fT:0},lr:{},boostUntil:0,boostMul:1});
 let S=def();
@@ -365,7 +370,7 @@ async function serverAction(action,payload={}){
  if(!cloudReady)return null;
  const run=async()=>{
   try{
-   const requestId=crypto.randomUUID?crypto.randomUUID():String(Date.now())+'_'+Math.random().toString(36).slice(2,18);
+   const requestId=window.crypto&&typeof window.crypto.randomUUID==='function'?window.crypto.randomUUID():String(Date.now())+'_'+Math.random().toString(36).slice(2,18);
    const response=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,payload,requestId,initData:TG_INIT})});
    const result=await response.json();
    if(result.state)applyServerState(result.state);
@@ -378,13 +383,33 @@ async function serverAction(action,payload={}){
 }
 async function initTelegramCloud(){
  try{
-  TG.ready();TG.expand();if(TG.setHeaderColor)TG.setHeaderColor('#000000');if(TG.setBackgroundColor)TG.setBackgroundColor('#000000');
+  if(TG&&typeof TG.ready==='function')TG.ready();
+  if(TG&&typeof TG.expand==='function')TG.expand();
+  if(TG&&typeof TG.setHeaderColor==='function')TG.setHeaderColor('#000000');
+  if(TG&&typeof TG.setBackgroundColor==='function')TG.setBackgroundColor('#000000');
+  if(TG&&typeof TG.initData==='string'&&TG.initData)TG_INIT=TG.initData;
+  if(!TG_INIT)throw new Error('Telegram не передал данные авторизации. Закрой и снова открой игру через бота.');
   const response=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'load',initData:TG_INIT})});
-  const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||'Telegram login failed');
+  const result=await response.json();if(!response.ok||!result.ok)throw new Error(result.error||('Ошибка сервера '+response.status));
   applyServerState(result.state);cloudReady=true;rMine();rTasks();rBoost();rLg();go(scr);
+  const panel=document.getElementById('cloud-retry');if(panel)panel.remove();
   if(!drInfo().done)setTimeout(sheetDaily,1200);
-  setInterval(()=>{if(cloudReady)serverAction('tick')},15000);
- }catch(error){console.error('Telegram cloud initialization failed',error);toast('Не удалось войти через Telegram. Открой игру через бота')}
+  if(!window.__gameTickStarted){window.__gameTickStarted=true;setInterval(()=>{if(cloudReady)serverAction('tick')},15000)}
+ }catch(error){
+  console.error('Telegram cloud initialization failed',error);
+  const message=String(error&&error.message||error||'Неизвестная ошибка').slice(0,180);
+  toast('Ошибка подключения: '+message);
+  let panel=document.getElementById('cloud-retry');
+  if(!panel){
+   panel=document.createElement('div');panel.id='cloud-retry';
+   panel.style.cssText='position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;background:rgba(0,0,0,.92);color:#fff;text-align:center;font:15px Rubik,system-ui';
+   panel.innerHTML='<div style="width:min(100%,360px);background:#1c1e22;border:1px solid #3a3d44;border-radius:18px;padding:22px"><div style="font-size:42px">🐹</div><h2 style="margin:8px 0">Нет подключения к игре</h2><p id="cloud-retry-message" style="color:#c4c7cc;line-height:1.45"></p><button id="cloud-retry-button" type="button" style="width:100%;padding:13px;border:0;border-radius:12px;background:#ffd23f;color:#241500;font:700 15px Rubik;cursor:pointer">Повторить подключение</button><a href="https://t.me/Hmstrcriminalbot" style="display:block;margin-top:14px;color:#ffd23f">Вернуться в бота</a></div>';
+   document.body.appendChild(panel);
+  }
+  const messageNode=document.getElementById('cloud-retry-message');if(messageNode)messageNode.textContent=message;
+  const retry=document.getElementById('cloud-retry-button');
+  if(retry)retry.onclick=async()=>{retry.disabled=true;retry.textContent='Подключаем…';await initTelegramCloud()};
+ }
 }
 initTelegramCloud();
 function frame(){try{step()}catch(e){console.error(e)}requestAnimationFrame(frame)}
