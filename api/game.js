@@ -94,14 +94,14 @@ function accrue(s,lastSeen,now){
 function validIndex(value,max){const n=Number(value);return Number.isInteger(n)&&n>=0&&n<max?n:-1}
 function send(res,status,payload){res.status(status).setHeader('Cache-Control','no-store').setHeader('Content-Type','application/json; charset=utf-8').end(JSON.stringify(payload))}
 async function ensureSchema(client){
-  await client.query(\`CREATE TABLE IF NOT EXISTS hamster_players (
+  await client.query(`CREATE TABLE IF NOT EXISTS hamster_players (
     telegram_id TEXT PRIMARY KEY,
     username TEXT,
     first_name TEXT,
     state JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )\`);
+  )`);
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW()');
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS request_window_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS request_count INTEGER NOT NULL DEFAULT 0');
@@ -110,13 +110,18 @@ async function ensureSchema(client){
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_tokens DOUBLE PRECISION NOT NULL DEFAULT 8');
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS tap_refill_at TIMESTAMPTZ NOT NULL DEFAULT NOW()');
   await client.query('ALTER TABLE hamster_players ADD COLUMN IF NOT EXISTS last_coco_at TIMESTAMPTZ');
-  await client.query(\`CREATE TABLE IF NOT EXISTS hamster_action_log (
+  await client.query(`CREATE TABLE IF NOT EXISTS hamster_action_log (
     telegram_id TEXT NOT NULL,
     request_id TEXT NOT NULL,
     response JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (telegram_id, request_id)
-  )\`);
+  )`);
+  await client.query(`CREATE TABLE IF NOT EXISTS hamster_game_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
 }
 function applyAction(s,action,payload,row,now){
   let message='',reward=0;
@@ -215,9 +220,17 @@ export default async function handler(req,res){
     pool=dbPool();client=await pool.connect();
     await ensureSchema(client);
     await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(1730420301)');
+    const resetMarker='global-reset-2026-11-30-a';
+    const marker=await client.query("SELECT value FROM hamster_game_meta WHERE key='progress_reset'");
+    if(!marker.rows.length||marker.rows[0].value!==resetMarker){
+      await client.query('DELETE FROM hamster_action_log');
+      await client.query('DELETE FROM hamster_players');
+      await client.query("INSERT INTO hamster_game_meta (key,value,updated_at) VALUES ('progress_reset',$1,NOW()) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()",[resetMarker]);
+    }
     const defaults=JSON.stringify(defaultState());
-    await client.query(\`INSERT INTO hamster_players (telegram_id,username,first_name,state,last_seen)
-      VALUES ($1,$2,$3,$4::jsonb,NOW()) ON CONFLICT (telegram_id) DO NOTHING\`,[user.id,user.username,user.firstName,defaults]);
+    await client.query(`INSERT INTO hamster_players (telegram_id,username,first_name,state,last_seen)
+      VALUES ($1,$2,$3,$4::jsonb,NOW()) ON CONFLICT (telegram_id) DO NOTHING`,[user.id,user.username,user.firstName,defaults]);
     const selected=await client.query('SELECT * FROM hamster_players WHERE telegram_id=$1 FOR UPDATE',[user.id]);
     const row=selected.rows[0],now=Date.now();
     const prior=requestId?await client.query('SELECT response FROM hamster_action_log WHERE telegram_id=$1 AND request_id=$2',[user.id,requestId]):{rows:[]};
@@ -230,9 +243,9 @@ export default async function handler(req,res){
     const outcome=applyAction(state,action,body.payload||{},row,now);
     state.ts=now;
     const response={ok:true,state,message:outcome.message||'',reward:outcome.reward||0};
-    await client.query(\`UPDATE hamster_players SET username=$2,first_name=$3,state=$4::jsonb,last_seen=NOW(),
+    await client.query(`UPDATE hamster_players SET username=$2,first_name=$3,state=$4::jsonb,last_seen=NOW(),
       request_window_at=$5,request_count=$6,tap_window_at=$7,tap_count=$8,last_coco_at=$9,tap_tokens=$10,tap_refill_at=$11,updated_at=NOW()
-      WHERE telegram_id=$1\`,[user.id,user.username,user.firstName,JSON.stringify(state),row.request_window_at,row.request_count,row.tap_window_at,row.tap_count,row.last_coco_at,row.tap_tokens,row.tap_refill_at]);
+      WHERE telegram_id=$1`,[user.id,user.username,user.firstName,JSON.stringify(state),row.request_window_at,row.request_count,row.tap_window_at,row.tap_count,row.last_coco_at,row.tap_tokens,row.tap_refill_at]);
     if(requestId)await client.query('INSERT INTO hamster_action_log (telegram_id,request_id,response) VALUES ($1,$2,$3::jsonb) ON CONFLICT DO NOTHING',[user.id,requestId,JSON.stringify(response)]);
     await client.query('COMMIT');
     return send(res,200,response);
