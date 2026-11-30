@@ -1,4 +1,4 @@
-const APP_URL='https://hamster-criminal-site-mogg3.vercel.app/?v=20261130-05';
+const APP_URL='https://hamster-criminal-site-mogg3.vercel.app/?v=20261130-14';
 const BOT_TOKEN=process.env.TELEGRAM_BOT_TOKEN;
 async function telegram(method,payload){
   if(!BOT_TOKEN) throw new Error('TELEGRAM_BOT_TOKEN is missing');
@@ -22,7 +22,7 @@ export default async function handler(req,res){
     if(/^\/start(?:@\w+)?(?:\s|$)/i.test(text)){
       await telegram('sendMessage',{
         chat_id:chatId,
-        text:'🐹 Добро пожаловать в «Хамстер Криминал»!\nТвой прогресс будет привязан к Telegram-аккаунту.',
+        text:'🐹 Добро пожаловать в «Хамстер Криминал»!\nОткрывай игру только через эту кнопку Telegram.',
         reply_markup:{inline_keyboard:[[{text:'🎮 Играть',web_app:{url:APP_URL}}]]}
       });
     }else if(/^\/help(?:@\w+)?(?:\s|$)/i.test(text)){
