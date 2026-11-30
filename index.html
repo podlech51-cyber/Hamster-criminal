@@ -387,7 +387,7 @@ function drawMarketCanvas(canvas){
  ctx.clearRect(0,0,W,H);
  const padL=8,padR=76,padT=12,padB=24,plotW=W-padL-padR,plotH=H-padT-padB;
  const visible=a.slice(-marketZoom),pos=S.trades.find(x=>!x.closedAt&&x.coinId===selectedMarketCoin);
- const marks=pos?[pos.entry,pos.liquidationPrice]:[];
+ const holding=S.marketHoldings.find(x=>x.coinId===selectedMarketCoin&&x.qty>0),marks=pos?[pos.entry,pos.liquidationPrice]:(holding?[holding.avgEntry]:[]);
  let lo=Math.min(...visible.map(x=>x.l),...marks),hi=Math.max(...visible.map(x=>x.h),...marks);
  if(!(hi>lo)){const d=Math.max(Math.abs(hi)*.002,.000001);lo-=d;hi+=d}
  const extra=(hi-lo)*.06;lo=Math.max(0,lo-extra);hi+=extra;
@@ -404,8 +404,8 @@ function drawMarketCanvas(canvas){
   ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();
   ctx.fillStyle=color;const top=Math.min(yo,yc),bh=Math.max(1,Math.abs(yo-yc));ctx.fillRect(x-bodyW/2,top,bodyW,bh);
  });
- if(pos){
-  const lines=[[pos.entry,'#f0b90b','ВХОД'],[pos.liquidationPrice,'#ea3943','ЛИКВИДАЦИЯ']];
+ if(pos||holding){
+  const lines=pos?[[pos.entry,'#f0b90b','ВХОД'],[pos.liquidationPrice,'#ea3943','ЛИКВИДАЦИЯ']]:[[holding.avgEntry,'#f0b90b','СРЕДНЯЯ ПОКУПКИ']];
   lines.forEach(([v,col,label])=>{
    const yy=y(v);ctx.strokeStyle=col;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(W-padR,yy);ctx.stroke();ctx.setLineDash([]);
    ctx.fillStyle=col;ctx.fillRect(W-padR+2,yy-9,padR-4,18);ctx.fillStyle='#111';ctx.font='bold 9px Arial';ctx.fillText(label+' '+marketPrice(v),W-padR+6,yy+3);
@@ -428,7 +428,7 @@ function renderSpotPortfolio(){
  return holdings.map(h=>{
   const c=marketData.coins.find(x=>x.id===h.coinId);if(!c)return '';
   const pnl=marketSpotPnl(h,c),val=marketHoldingValue(h,c);
-  return '<div class="market-position spot-holding"><div class="market-position-main"><b>'+c.emoji+' '+c.symbol+' · '+marketPrice(h.qty)+' '+c.symbol+'</b><small>Средняя цена '+marketPrice(h.avgEntry)+' · сейчас '+marketPrice(c.price)+' · стоимость '+marketPrice(val)+' 🐹</small></div><div class="market-position-pnl '+(pnl>=0?'up':'down')+'">'+(pnl>=0?'+':'')+marketPrice(pnl)+' 🐹</div><button class="market-close" data-spot-sell="'+h.coinId+'">Продать</button></div>';
+  return '<div class="market-position spot-holding" data-holding-row="'+h.coinId+'"><div class="market-position-main"><b>'+c.emoji+' '+c.symbol+' · '+marketPrice(h.qty)+' '+c.symbol+'</b><small>Средняя цена '+marketPrice(h.avgEntry)+' · сейчас '+marketPrice(c.price)+' · стоимость '+marketPrice(val)+' 🐹</small></div><div class="market-position-pnl '+(pnl>=0?'up':'down')+'">'+(pnl>=0?'+':'')+marketPrice(pnl)+' 🐹</div><button class="market-close" data-spot-sell="'+h.coinId+'">Продать</button></div>';
  }).join('');
 }
 function renderMarket(){
@@ -459,6 +459,7 @@ function updateMarketLive(){
  const selected=$('.market-detail-head .market-change');if(selected){selected.textContent=(c.change1h>=0?'+':'')+c.change1h.toFixed(2)+'%';selected.className='market-change '+(c.change1h>=0?'up':'down')}
  marketData.coins.forEach(x=>{const card=$('.market-coin[data-coin="'+x.id+'"]');if(card){const price=card.querySelector('.market-price'),chg=card.querySelector('.market-change');if(price)price.textContent=marketPrice(x.price)+' 🐹';if(chg){chg.textContent=(x.change1h>=0?'+':'')+x.change1h.toFixed(2)+'% · 1ч';chg.className='market-change '+(x.change1h>=0?'up':'down')}}});
  const q=$('#marketQty');if(q)q.textContent=marketPrice(Math.max(0,Number(tradeInput)||0)/c.price)+' '+c.symbol;
+ S.marketHoldings.forEach(h=>{const coin=marketData.coins.find(x=>x.id===h.coinId);if(!coin)return;const row=$('[data-holding-row="'+h.coinId+'"]'),pnl=$('[data-holding-pnl="'+h.coinId+'"]');if(row){const small=row.querySelector('small');if(small)small.textContent='Средняя цена '+marketPrice(h.avgEntry)+' · сейчас '+marketPrice(coin.price)+' · стоимость '+marketPrice(h.qty*coin.price)+' 🐹'}if(pnl){const v=h.qty*(coin.price-h.avgEntry);pnl.textContent=(v>=0?'+':'')+marketPrice(v)+' 🐹';pnl.className='market-position-pnl '+(v>=0?'up':'down')}});
  drawMarketCharts();
 }async function loadMarket(){
  if(marketLoading||scr!=='trading')return;marketLoading=true;marketError='';
