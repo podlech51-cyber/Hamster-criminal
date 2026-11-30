@@ -199,8 +199,8 @@ export default async function handler(req,res){
   return send(res,200,response);
  }catch(error){
   const msg=String(error?.message||'');
-  const status=/already|not completed|not unlocked|maxed|Not enough|exhausted|unavailable|Unknown|limit reached/i.test(msg)?409:503;
+  const status=error?.status===429?429:(/already|not completed|not unlocked|maxed|Not enough|exhausted|unavailable|Unknown|limit reached/i.test(msg)?409:503);
   if(status===503)console.error('Game API error:',msg);
-  return send(res,status,{ok:false,error:status===409?msg:'Game service temporarily unavailable'});
+  return send(res,status,{ok:false,error:status===429?'Слишком много запросов':status===409?msg:'Game service temporarily unavailable'});
  }
 }
