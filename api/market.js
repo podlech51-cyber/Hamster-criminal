@@ -64,6 +64,7 @@ function initialState(targetTick){
 function advanceCoin(c,tick){
   const cfg=COINS.find(x=>x.id===c.id);
   let event='';
+  const open=c.price;
   if(tick>=c.regimeUntil){
     if(c.regime==='flat'){
       const crash=Math.random()<0.004;
@@ -82,7 +83,6 @@ function advanceCoin(c,tick){
       else{c.regime='bear';c.trend=-1;c.regimeUntil=tick+int(120,960)}
     }
   }
-  const open=c.price;
   let ret=0;
   if(!event){
     if(c.regime==='flat') ret=rand(-0.000025,0.000025)*cfg.vol;
