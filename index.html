@@ -249,7 +249,7 @@ try{localStorage.removeItem('jake_clicker_v3');localStorage.removeItem('jake_cli
 const def=()=>({coins:0,total:0,taps:0,en:1000,lc:Array(10).fill(0),lh:Array(HOUR.length).fill(0),le:[0,0,0],ts:Date.now(),dr:{d:0,last:''},maxS:0,bt:0,coco:0,fd:[0,0,0,0,0],ci:0,sw:0,tk:{},lg:0,dq:{d:'',fe:0,tb:0},lr:{},trades:[]});
 let S=def();
 try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.lc&&r.lh&&r.le&&r.lc.length==10&&r.le.length==3){const savedHour=Array.isArray(r.lh)?r.lh:[];S=Object.assign(S,r);S.lh=Array.from({length:HOUR.length},(_,i)=>Math.max(0,Math.floor(Number(savedHour[i])||0)))}}catch(e){}
-S.sw=S.sw?1:0;S.trades=Array.isArray(S.trades)?S.trades:[];
+S.sw=S.sw?1:0;S.trades=Array.isArray(S.trades)?S.trades:[];S.trades.forEach(p=>{if(!p.leverage)p.leverage=1;if(!p.liquidationPrice&&p.entry)p.liquidationPrice=liquidationPrice(p.entry,p.side,p.leverage)});
 let bump=0,tx=0,ty=0,tt,boostUntil=0,boostMul=7,scr='ex',M='1',sheetFn=null,sk='h',si=0,coT=0,arm=0;
 const LV=()=>({c:S.lc,h:S.lh,e:S.le});
 const tapPow=()=>(Date.now()<boostUntil?boostMul:1)*(1+CLICK.reduce((a,x,i)=>a+x.v*S.lc[i],0));
@@ -328,7 +328,7 @@ function rTrading(){
  el.onclick=e=>{
   if(e.target.closest('[data-chart-fullscreen]')){marketChartFullscreen=true;renderMarket();return}
   if(e.target.closest('[data-chart-close]')){marketChartFullscreen=false;renderMarket();return}
-  const coin=e.target.closest('[data-coin]');if(coin){selectedMarketCoin=coin.dataset.coin;renderMarket();return}
+  const coin=e.target.closest('[data-coin]');if(coin){selectedMarketCoin=coin.dataset.coin;renderMarket();loadMarket();return}
   const range=e.target.closest('[data-range]');if(range){marketRange=range.dataset.range;loadMarket();return}
   const lev=e.target.closest('[data-lev]');if(lev){marketLeverage=Number(lev.dataset.lev);renderMarket();return}
   const side=e.target.closest('[data-side]');if(side){openMarketTrade(side.dataset.side);return}
@@ -416,8 +416,8 @@ function openMarketTrade(side){
 function closeMarketTrade(id){
  const p=S.trades.find(x=>x.id===id&&!x.closedAt);if(!p||!marketData)return;
  const coin=marketData.coins.find(x=>x.id===p.coinId);if(!coin)return;
- const move=(coin.price/p.entry-1)*(p.side==='long'?1:-1),pnl=p.stake*(p.leverage||1)*move,payout=Math.max(0,p.stake+pnl);
- S.coins+=payout;S.total+=Math.max(0,pnl);p.closedAt=Date.now();p.exit=coin.price;p.pnl=pnl;p.payout=payout;
+ const liq=p.liquidationPrice||liquidationPrice(p.entry,p.side,p.leverage||1),hit=(p.side==='long'&&coin.price<=liq)||(p.side==='short'&&coin.price>=liq),move=(coin.price/p.entry-1)*(p.side==='long'?1:-1),pnl=hit?-p.stake:p.stake*(p.leverage||1)*move,payout=hit?0:Math.max(0,p.stake+pnl);
+ S.coins+=payout;S.total+=Math.max(0,pnl);p.closedAt=Date.now();p.exit=coin.price;p.pnl=pnl;p.payout=payout;p.liquidated=hit;
  save();rTrading();toast((pnl>=0?'Прибыль +':'Убыток ')+marketPrice(Math.abs(pnl))+' 🐹')
 }
 setInterval(()=>{if(scr==='trading'&&!document.hidden)loadMarket()},1000);
