@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-const APP_URL='https://hamster-criminal-site-mogg3.vercel.app/?v=20261130-05';
+const APP_URL='https://hamster-criminal-site-mogg3.vercel.app/?v=20261130-14';
 const BOT_TOKEN=process.env.TELEGRAM_BOT_TOKEN;
 async function telegram(method,payload){
   if(!BOT_TOKEN) throw new Error('TELEGRAM_BOT_TOKEN is missing');
