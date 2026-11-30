@@ -287,7 +287,7 @@ const drRew=d=>Math.max(DRF[d-1],perHour()*DRH[d-1]);
 function sheetDaily(){openSheet(()=>{const i=drInfo();return '<h3>Ежедневная награда</h3><p class="mu">Заходи каждый день: награда растёт. Пропустишь день, и серия начнётся заново.</p><div class="days">'+DRF.map((_,k)=>{const d=k+1;return '<div class="day'+(d<i.day||(i.done&&d===i.day)?' done':d===i.day?' cur':'')+'"><span class="di">'+(d<i.day||(i.done&&d===i.day)?'✅':d===10?'🎁':'🪙')+'</span>День '+d+'<b>'+fmt(drRew(d))+'</b></div>'}).join('')+'</div><button class="btn big" data-a="claim"'+(i.done?' disabled':'')+'>'+(i.done?'Возвращайся завтра':'Забрать '+fmt(drRew(i.day)))+'</button>'})}
 act.claim=()=>{const i=drInfo();if(i.done)return;const r=drRew(i.day);gain(r);S.dr={d:i.day,last:today()};S.maxS=Math.max(S.maxS,i.day);toast('День '+i.day+': +'+fmt(r));refresh();save();if(scr==='tasks')rTasks()};
 /* ---------- секретный код ---------- */
-const WORD='ХОМЯК',MC={'Х':'....','О':'---','М':'--','Я':'.-.-','К':'-.-'},RM={};function paintSpots(){$$( '.spot' ).forEach(b=>b.classList.toggle('done',!!S.fd[+b.dataset.k]))}for(const k in MC)RM[MC[k]]=k;
+const WORD='ХОМЯК',MC={'Х':'....','О':'---','М':'--','Я':'.-.-','К':'-.-'},RM={};function paintSpots(){$$$( '.spot' ).forEach(b=>b.classList.toggle('done',!!S.fd[+b.dataset.k]))}for(const k in MC)RM[MC[k]]=k;
 const TARGET=[...WORD].map(c=>MC[c]).join('/');let seq='';
 function sheetCipher(){seq='';if(S.ci)return openSheet(()=>'<h3>Секретный код</h3><p class="mu">Разгадан: «'+WORD+'». Награда уже получена.</p>');
  openSheet(()=>{const dec=seq.split('/').map(s=>s?(RM[s]||'?'):'').join(' ');return '<h3>Секретный код</h3><p class="mu">В игре спрятано 5 букв: ищи везде, где что-то блестит или выглядит подозрительно. Собери слово и введи его азбукой Морзе: • точка, — тире, / пауза между буквами.</p><div class="slots">'+[...WORD].map((c,i)=>'<span class="slot">'+(S.fd[i]?c:'?')+'</span>').join('')+'</div><div class="seq">'+(seq.replace(/\./g,'•').replace(/-/g,'—')||'&nbsp;')+'</div><div class="mu c">'+dec+'</div><div class="mo"><button data-a="mo" data-v=".">•</button><button data-a="mo" data-v="-">—</button><button data-a="mo" data-v="/">/</button><button data-a="mo" data-v="x">⌫</button></div>'})}
@@ -295,12 +295,12 @@ act.mo=v=>{if(v==='x')seq=seq.slice(0,-1);else if(seq.length<40)seq+=v;
  if(seq===TARGET){S.ci=1;const r=Math.max(1e5,perHour());gain(r);closeSheet();toast('Код принят! +'+fmt(r));save();if(scr==='tasks')rTasks();return}refresh()};
 
 function found(k){if(!S.fd[k]){S.fd[k]=1;paintSpots();const r=Math.max(100,tapPow()*20);gain(r);toast('Найдена буква №'+(k+1)+': «'+WORD[k]+'»! +'+fmt(r)+'. Блокнот в «Заданиях»');save()}else toast('Буква №'+(k+1)+': «'+WORD[k]+'»')}
-$$( '.spot' ).forEach(b=>b.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();found(+b.dataset.k)}));
+$$$( '.spot' ).forEach(b=>b.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();found(+b.dataset.k)}));
 function sheetSettings(){openSheet(()=>'<h3>Настройки</h3><p class="mu">Прогресс хранится в этом браузере.</p><button class="btn big off" data-a="reset">'+(arm?'Точно сбросить? Нажми ещё раз':'Сбросить прогресс')+'</button>')}
 act.reset=()=>{if(!arm){arm=1;refresh();setTimeout(()=>{arm=0;refresh()},3500)}else{arm=0;try{localStorage.removeItem(KEY)}catch(x){}S=def();rates();closeSheet();go(scr);toast('Прогресс сброшен')}};
 /* ---------- экраны ---------- */
 let mc=0,tiles=[];
-function go(s){scr=s;$( '.scr' ).forEach(e=>e.classList.toggle('on',e.id==='s-'+s));$( '.nav button' ).forEach(b=>b.classList.toggle('on',b.dataset.s===s));({mine:rMine,invest:rInvest,tasks:rTasks,boost:rBoost,lg:rLg,trading:rTrading})[s]?.();if(s==='trading')loadMarket()}
+function go(s){scr=s;$$( '.scr' ).forEach(e=>e.classList.toggle('on',e.id==='s-'+s));$$( '.nav button' ).forEach(b=>b.classList.toggle('on',b.dataset.s===s));({mine:rMine,invest:rInvest,tasks:rTasks,boost:rBoost,lg:rLg,trading:rTrading})[s]?.();if(s==='trading')loadMarket()}
 $('.nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.s)};$('#bbtn').onclick=()=>go('boost');$('#gear').onclick=sheetSettings;$('#lgBtn').onclick=()=>go('lg');
 const CATS=HRANGE.filter((r,i)=>i!==3&&i!==4).map(r=>[r[0],'h',r[1],r[2]]).concat(EXTRA_BUSINESS.map(r=>[r[0],'h',r[1],r[2]])).concat([['Сила лапок','c',0,10]]);
 const ICATS=[{name:'Крипта',ranges:[BASE_INV.crypto,EXTRA_INV.crypto]},{name:'Акции',ranges:[BASE_INV.stocks,EXTRA_INV.stocks]}];let ic=0;
@@ -452,7 +452,7 @@ function step(){const now=Date.now();let dt=(now-last)/1000;last=now;
  if(dt<1){fAcc+=dt;fN++;if(fN>=60){const a=fAcc/fN;fAcc=0;fN=0;if(a>.034){if(++lowT>=2&&!document.body.classList.contains('lite'))document.body.classList.add('lite')}else lowT=0}}
  if(dt>8)offline(dt);else{gain(perHour()/3600*dt);S.en=Math.min(maxEn(),S.en+regen()*dt)}
  clock+=Math.min(dt,.1);bump=Math.max(0,bump-Math.min(dt,.1)*5);
- let v=fmt(Math.floor(S.coins));if(v!==sC){sC=v;cE.textContent=v;$$( '.balv' ).forEach(e=>e.textContent=v)}
+ let v=fmt(Math.floor(S.coins));if(v!==sC){sC=v;cE.textContent=v;$$$( '.balv' ).forEach(e=>e.textContent=v)}
  const c=lgIdx(S.total);if(c>S.lg){S.lg=c;toast('Новая лига: '+LGN[c]+'! Забери награду во вкладке «Лиги»')}
  const pct=c<NL-1?(S.total-LGT[c])/(LGT[c+1]-LGT[c]):1;v=c+'|'+Math.round(pct*300);if(v!==sL){sL=v;setSkin(c);lgNm.textContent=LGN[c];lgO.textContent=(c+1)+'/'+NL;lgF.style.width=pct*100+'%';nx.textContent=c<NL-1?fmt(LGT[c+1]-S.total):'МАКС'}
  v='scaleX('+Math.round(S.en/maxEn()*200)/200+')';if(v!==sF){sF=v;eF.style.transform=v}
