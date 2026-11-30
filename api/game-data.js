@@ -1,6 +1,5 @@
 // Shared authoritative upgrade definitions. Keep in sync with the client game balance.
 const nice=x=>{const e=Math.pow(10,Math.floor(Math.log10(x))-1);return Math.round(x/e)*e};
-const nice=x=>{const e=Math.pow(10,Math.floor(Math.log10(x))-1);return Math.round(x/e)*e};
 const CG=[1,4,17,70,300,1300,5400,23e3,95e3,4e5],CN=[['🌰','Орешек-протеин'],['🏋️','Мини-гантели'],['🥊','Боксёрские лапки'],['🧑‍🏫','Тренер по хомяк-фитнесу'],['⚙️','Колесо-тренажёр'],['📈','Биржевой терминал'],['🤝','Партнёрская сделка'],['💼','Золотой портфель'],['👑','Корона босса'],['💎','Алмазные лапки']];
 const CLICK=CN.map((a,i)=>({ic:a[0],n:a[1],b:nice(CG[i]*1080*Math.pow(20,i/9)),v:CG[i],g:1.22}));
 const inc=(it,l)=>it.v*l*(it.m&&l>=it.ml?it.m:1);
