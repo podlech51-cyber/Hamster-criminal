@@ -108,13 +108,13 @@ function applyAction(s,row,action,payload,now){
   const elapsed=accrue(s,row,now),asked=Math.floor(clamp(num(payload.tapCount),0,1000));
   const refill=clamp((now-(Number(row.tap_refill_ms)||now))/1000,0,3600)*MAX_TPS;
   let tokens=Math.min(TOKEN_CAP,(Number(row.tap_tokens)||0)+refill);
-  const allowed=Math.min(asked,Math.floor(tokens),Math.floor(s.en));
+  const boostActive=num(s.boost_until)>now;\n  const allowed=Math.min(asked,Math.floor(tokens),boostActive?asked:Math.floor(s.en));
   tokens-=allowed;
   if(asked>allowed)row.risk_score=(row.risk_score||0)+Math.min(5,asked-allowed);
   const boostUntil=num(payload.boostUntil); // ignored: boosts are server-owned
   const boostActive=num(s.boost_until)>now;
   const tapGain=tapPower(s)*(boostActive?(num(s.boost_mul,1)):1)*allowed;
-  addCoins(s,tapGain);s.taps+=allowed;s.en=Math.max(0,s.en-allowed);
+  addCoins(s,tapGain);s.taps+=allowed;if(!boostActive)s.en=Math.max(0,s.en-allowed);
   row.tap_tokens=tokens;row.tap_refill_ms=now;row.last_sync_ms=now;
   delta=income+tapGain;meta={acceptedTaps:allowed,rejectedTaps:asked-allowed,elapsedSeconds:elapsed,tapPower:tapPower(s)};
  }else if(action==='buy'){
@@ -173,7 +173,7 @@ export default async function handler(req,res){
    if(existing.rows.length){response=existing.rows[0].response;await client.query('COMMIT');return send(res,200,response)}
    const empty=defaultState();
    await client.query('INSERT INTO hc_game_users(user_id,state,last_sync_ms,tap_tokens,tap_refill_ms) VALUES($1,$2::jsonb,$3,$4,$3) ON CONFLICT(user_id) DO NOTHING',[identity.id,JSON.stringify(empty),now,TOKEN_CAP]);
-   const locked=await client.query('SELECT state,last_sync_ms,tap_tokens,tap_refill_ms,risk_score FROM hc_game_users WHERE user_id=$1 FOR UPDATE',[identity.id]);
+   const locked=await client.query('SELECT state,last_sync_ms,tap_tokens,tap_refill_ms,action_tokens,action_refill_ms,risk_score FROM hc_game_users WHERE user_id=$1 FOR UPDATE',[identity.id]);
    const row=locked.rows[0];let state=typeof row.state==='string'?JSON.parse(row.state):row.state;\n   let actionTokens=Math.min(20,Number(row.action_tokens??20)+Math.max(0,now-Number(row.action_refill_ms||now))/1000*8);\n   if(action!=='init'&&actionTokens<1){const err=new Error('Too many requests');err.status=429;throw err}\n   if(action!=='init')actionTokens-=1;row.action_refill_ms=now;row.action_tokens=actionTokens;
    if(action==='init'&&!state._initialized){
     state=cleanLegacy(body.legacyState);state._initialized=true;
@@ -186,7 +186,7 @@ export default async function handler(req,res){
      const {delta,meta}=applyAction(state,row,action,body.payload||{},now);
      if(action==='sync')response={ok:true,state,meta,riskScore:row.risk_score||0,serverTime:now};
      else response={ok:true,state,meta,serverTime:now};
-     await client.query('INSERT INTO hc_game_ledger(user_id,action,delta_coins,details) VALUES($1,$2,$3,$4::jsonb)',[identity.id,action,delta,JSON.stringify(meta)]);
+     if(action!=='sync'||meta.acceptedTaps>0)await client.query('INSERT INTO hc_game_ledger(user_id,action,delta_coins,details) VALUES($1,$2,$3,$4::jsonb)',[identity.id,action,delta,JSON.stringify(meta)]);
     }
    }
    state.lg=leagueIndex(state.total);
