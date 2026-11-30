@@ -150,7 +150,7 @@ async function advanceMarket(query={}){
     return {...COINS.find(x=>x.id===c.id),price:c.price,change1h,trend:c.regime,event:(candles[c.id].at(-1)?.event)||''};
   });
   const requestedCoin=COINS.some(c=>c.id===String(query?.coin||''))?String(query.coin):COINS[0].id;
-  const requestedRange=({ '1h':240, '6h':1440, '24h':HISTORY_TICKS })[String(query?.range||'1h')]?String(req.query.range):'1h';
+  const requestedRange=({ '1h':240, '6h':1440, '24h':HISTORY_TICKS })[String(query?.range||'1h')]?String(query.range):'1h';
   const rangeTicks=({ '1h':240, '6h':1440, '24h':HISTORY_TICKS })[requestedRange];
   const rawChart=await p.query('SELECT tick,open,high,low,close,volume,event FROM hc_market_candles WHERE coin_id=$1 AND tick >= $2 ORDER BY tick ASC',[requestedCoin,state.tick-rangeTicks+1]);
   const chartRows=rawChart.rows.map(r=>({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
