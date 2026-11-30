@@ -367,7 +367,17 @@ function renderInvestUpgrades(){
   b.onclick=()=>sheetItem('h',i);g.appendChild(b);tiles.push([b,'h',i])}
  el.querySelector('.pills').onclick=ev=>{const b=ev.target.closest('button');if(b){ic=+b.dataset.i;rInvest()}}
 }
-function marketPrice(v){if(v<0.01)return v.toFixed(6);if(v<1)return v.toFixed(4);if(v<100)return v.toFixed(2);return fmt(v)}
+function marketPrice(v){
+ if(!Number.isFinite(v))return '—';
+ const sign=v<0?'-':'',n=Math.abs(v);
+ if(n<1e-8)return sign+n.toFixed(14);
+ if(n<1e-4)return sign+n.toFixed(12);
+ if(n<0.01)return sign+n.toFixed(10);
+ if(n<1)return sign+n.toFixed(8);
+ if(n<1000)return sign+n.toFixed(4).replace(/\\.?0+$/,'');
+ if(n<1e6)return sign+n.toLocaleString('ru-RU',{maximumFractionDigits:2});
+ return sign+fmt(n)
+}
 function marketSpark(id){
  const a=marketData?.candles?.[id]||[];if(a.length<2)return '';
  const vals=a.map(x=>x.c),lo=Math.min(...vals),hi=Math.max(...vals),span=hi-lo||1;
