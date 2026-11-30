@@ -287,7 +287,7 @@ async function buy(k,i){const n=amount(k,i);if(!n)return false;const result=awai
 function rates(){$('#rTap').textContent='+'+fmt(tapPow());$('#rHour').textContent='+'+fmt(perHour())}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),2800)}
 function save(){S.ts=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-const gain=g=>{if(!isFinite(g)||g<0)return;S.coins+=g;S.total+=g};
+const gain=g=>{/* Currency rewards are only issued by the server. */};
 /* ---------- Server-authoritative game session ---------- */
 let serverReady=false,pendingServerTaps=0,serverSyncing=false,gameQueue=Promise.resolve();
 const gameUidKey='jake_clicker_v4_uid';
@@ -610,9 +610,9 @@ setInterval(badges,1500);badges();
 function fx(txt,x,y,no){const f=$('#fx');while(f.children.length>26)f.firstChild.remove();const s=document.createElement('span');s.className='f'+(no?' no':'');s.textContent=txt;s.style.left=x+'px';s.style.top=y+'px';s.onanimationend=()=>s.remove();f.appendChild(s)}
 const st=$('#stage');
 function burst(x,y){if(document.body.classList.contains('lite')||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const f=$('#fx');if(f.children.length>22)return;for(let i=0;i<3;i++){const s=document.createElement('i'),a=Math.random()*6.28,d=40+Math.random()*50;s.className='pt';s.textContent=i%2?'🪙':'💵';s.style.left=x+'px';s.style.top=y+'px';s.style.setProperty('--dx',Math.cos(a)*d+'px');s.style.setProperty('--dy',(Math.sin(a)*d-30)+'px');s.onanimationend=()=>s.remove();f.appendChild(s)}}
-function tap(cx,cy){const r=st.getBoundingClientRect(),x=cx-r.left,y=cy-r.top,free=Date.now()<boostUntil;
- if(S.en<1&&!free){const e=$('#eBar');e.classList.remove('low');void e.offsetWidth;e.classList.add('low');fx('нет энергии',x,y,true);return}
- if(!free)S.en-=1;const p=tapPow();gain(p);S.taps++;pendingServerTaps=Math.min(1000,pendingServerTaps+1);bump=1;tx=y/r.height-.5;ty=x/r.width-.5;fx('+'+fmt(p),x,y);burst(x,y);try{navigator.vibrate&&navigator.vibrate(6)}catch(e){}}
+function tap(cx,cy){const r=st.getBoundingClientRect(),x=cx-r.left,y=cy-r.top;
+ if(!serverReady){fx('защищённое соединение…',x,y,true);return}
+ const p=tapPow();pendingServerTaps=Math.min(1000,pendingServerTaps+1);bump=1;tx=y/r.height-.5;ty=x/r.width-.5;fx('+'+fmt(p),x,y);burst(x,y);try{navigator.vibrate&&navigator.vibrate(6)}catch(e){}}
 st.addEventListener('pointerdown',e=>{if(!e.isTrusted)return;e.preventDefault();tap(e.clientX,e.clientY)});
 st.addEventListener('keydown',e=>{if(e.isTrusted&&(e.code==='Space'||e.code==='Enter')&&!e.repeat){e.preventDefault();const r=st.getBoundingClientRect();tap(r.left+r.width/2,r.top+r.height*.45)}});
 function offline(dt){/* Offline income and energy are calculated by the server. */}
