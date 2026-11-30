@@ -82,9 +82,8 @@ function cleanLegacy(raw){
  out.dq=s.dq&&typeof s.dq==='object'?{d:String(s.dq.d||'').slice(0,20),fe:Math.floor(clamp(num(s.dq.fe),0,6)),tb:Math.floor(clamp(num(s.dq.tb),0,3)),fT:num(s.dq.fT)}:d.dq;
  out.lg=Math.floor(clamp(num(s.lg),0,27));
  // Market positions are not accepted as authoritative legacy game currency.
- const marketCoins=new Set(['homa','seed','nut','gold','moon','crim','burrow','hamx','cheese','diamond','dust','crumb','crown','vault','empire']);
   out.marketHoldings=[]; // Legacy browser portfolios are not trusted; server-held portfolios remain untouched.
- out.trades=(Array.isArray(s.trades)?s.trades:[]).filter(x=>x&&marketCoins.has(x.coinId)&&['long','short'].includes(x.side)&&num(x.stake)>0&&num(x.entry)>0).slice(-100).map(x=>({id:String(x.id||'legacy-'+Math.random().toString(36).slice(2)),coinId:x.coinId,coinName:String(x.coinName||x.coinId).slice(0,60),side:x.side,stake:clamp(num(x.stake),0,1e100),leverage:clamp(Math.floor(num(x.leverage,1)),1,500),notional:clamp(num(x.notional),0,1e100),qty:clamp(num(x.qty),0,1e100),entry:clamp(num(x.entry),0,1e100),liquidationPrice:clamp(num(x.liquidationPrice),0,1e100),openedAt:num(x.openedAt),closedAt:num(x.closedAt),exit:num(x.exit),pnl:num(x.pnl),payout:num(x.payout),liquidated:!!x.liquidated}));
+  out.trades=[]; // Never accept client-supplied futures positions during one-time migration.
   out.marketHistory=[]; // Trade history is loaded only from the authenticated server profile.
  return out;
 }
