@@ -29,7 +29,9 @@ async function schema(){
    created_at timestamptz NOT NULL DEFAULT now(),
    PRIMARY KEY(user_id,request_id)
   )`);
-  await p.query('ALTER TABLE hc_game_users ADD COLUMN IF NOT EXISTS action_tokens double precision NOT NULL DEFAULT 20');\n  await p.query('ALTER TABLE hc_game_users ADD COLUMN IF NOT EXISTS action_refill_ms bigint NOT NULL DEFAULT 0');\n  await p.query('CREATE INDEX IF NOT EXISTS hc_game_requests_created_idx ON hc_game_requests(created_at)');
+  await p.query('ALTER TABLE hc_game_users ADD COLUMN IF NOT EXISTS action_tokens double precision NOT NULL DEFAULT 20');
+  await p.query('ALTER TABLE hc_game_users ADD COLUMN IF NOT EXISTS action_refill_ms bigint NOT NULL DEFAULT 0');
+  await p.query('CREATE INDEX IF NOT EXISTS hc_game_requests_created_idx ON hc_game_requests(created_at)');
   await p.query(`CREATE TABLE IF NOT EXISTS hc_game_ledger(
    id bigserial PRIMARY KEY,
    user_id text NOT NULL,
@@ -49,7 +51,7 @@ function verifyInitData(initData){
  if(!token||typeof initData!=='string'||!initData||initData.length>8192)throw new Error('Telegram authorization required');
  const params=new URLSearchParams(initData),hash=params.get('hash');if(!hash||!/^[a-f0-9]{64}$/i.test(hash))throw new Error('Invalid Telegram signature');
  params.delete('hash');params.delete('signature');
- const check=[...params.entries()].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([k,v])=>k+'='+v).join('\n');
+ const check=[...params.entries()].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([k,v])=>k+'='+v).join('\\n');
  const secret=createHmac('sha256','WebAppData').update(token).digest();
  const expected=createHmac('sha256',secret).update(check).digest();
  const supplied=Buffer.from(hash,'hex');if(supplied.length!==expected.length||!timingSafeEqual(supplied,expected))throw new Error('Invalid Telegram signature');
@@ -108,7 +110,8 @@ function applyAction(s,row,action,payload,now){
   const elapsed=accrue(s,row,now),asked=Math.floor(clamp(num(payload.tapCount),0,1000));
   const refill=clamp((now-(Number(row.tap_refill_ms)||now))/1000,0,3600)*MAX_TPS;
   let tokens=Math.min(TOKEN_CAP,(Number(row.tap_tokens)||0)+refill);
-  const boostActive=num(s.boost_until)>now;\n  const allowed=Math.min(asked,Math.floor(tokens),boostActive?asked:Math.floor(s.en));
+  const boostActive=num(s.boost_until)>now;
+  const allowed=Math.min(asked,Math.floor(tokens),boostActive?asked:Math.floor(s.en));
   tokens-=allowed;
   if(asked>allowed)row.risk_score=(row.risk_score||0)+Math.min(5,asked-allowed);
   const boostUntil=num(payload.boostUntil); // ignored: boosts are server-owned
@@ -174,7 +177,10 @@ export default async function handler(req,res){
    const empty=defaultState();
    await client.query('INSERT INTO hc_game_users(user_id,state,last_sync_ms,tap_tokens,tap_refill_ms) VALUES($1,$2::jsonb,$3,$4,$3) ON CONFLICT(user_id) DO NOTHING',[identity.id,JSON.stringify(empty),now,TOKEN_CAP]);
    const locked=await client.query('SELECT state,last_sync_ms,tap_tokens,tap_refill_ms,action_tokens,action_refill_ms,risk_score FROM hc_game_users WHERE user_id=$1 FOR UPDATE',[identity.id]);
-   const row=locked.rows[0];let state=typeof row.state==='string'?JSON.parse(row.state):row.state;\n   let actionTokens=Math.min(20,Number(row.action_tokens??20)+Math.max(0,now-Number(row.action_refill_ms||now))/1000*8);\n   if(action!=='init'&&actionTokens<1){const err=new Error('Too many requests');err.status=429;throw err}\n   if(action!=='init')actionTokens-=1;row.action_refill_ms=now;row.action_tokens=actionTokens;
+   const row=locked.rows[0];let state=typeof row.state==='string'?JSON.parse(row.state):row.state;
+   let actionTokens=Math.min(20,Number(row.action_tokens??20)+Math.max(0,now-Number(row.action_refill_ms||now))/1000*8);
+   if(action!=='init'&&actionTokens<1){const err=new Error('Too many requests');err.status=429;throw err}
+   if(action!=='init')actionTokens-=1;row.action_refill_ms=now;row.action_tokens=actionTokens;
    if(action==='init'&&!state._initialized){
     state=cleanLegacy(body.legacyState);state._initialized=true;
     row.last_sync_ms=now;row.tap_refill_ms=now;row.tap_tokens=TOKEN_CAP;
