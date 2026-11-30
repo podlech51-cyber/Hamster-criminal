@@ -112,7 +112,7 @@ function accrue(s,row,now){
  addCoins(s,income);s.en=Math.min(energyMax(s),s.en+energyRegen(s)*elapsed);
  return elapsed;
 }
-async async function marketPrice(client,coinId){
+async function marketPrice(client,coinId){
  const allowed=['homa','seed','nut','gold','moon','crim','burrow','hamx','cheese','diamond','dust','crumb','crown','vault','empire'];
  if(!allowed.includes(coinId))throw new Error('Unknown market asset');
  const r=await client.query('SELECT close FROM hc_market_candles WHERE coin_id=$1 ORDER BY tick DESC LIMIT 1',[coinId]);
