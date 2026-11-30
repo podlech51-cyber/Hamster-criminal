@@ -203,7 +203,8 @@ button,.nav button,.tile{touch-action:manipulation}.stage{touch-action:none;-web
 <script>
 (function(){
 const telegramApp=window.Telegram&&window.Telegram.WebApp;
-if(telegramApp){try{telegramApp.ready();telegramApp.expand();telegramApp.setHeaderColor('#000000');telegramApp.setBackgroundColor('#000000')}catch(e){}}
+if(!telegramApp||!telegramApp.initData){document.body.innerHTML='<main style="min-height:100vh;display:grid;place-items:center;padding:28px;background:#08090b;color:#fff;font:16px Arial,sans-serif;text-align:center"><section><div style="font-size:48px">🐹</div><h1>Игра доступна только в Telegram</h1><p style="color:#aeb3bd;line-height:1.5">Открой бота и нажми кнопку «Играть», чтобы запустить Хамстер Криминал.</p><a href="https://t.me/Hmstrcriminalbot" style="display:inline-block;margin-top:12px;padding:14px 22px;border-radius:12px;background:#2aabee;color:#fff;text-decoration:none;font-weight:700">Открыть Telegram-бота</a></section></main>';return;}
+try{telegramApp.ready();telegramApp.expand();telegramApp.setHeaderColor('#000000');telegramApp.setBackgroundColor('#000000')}catch(e){}
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const SUF=['','K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc'];
 function fmt(n){if(!isFinite(n))return'∞';if(n<1000)return n<10&&n%1?(Math.round(n*10)/10+'').replace('.',','):''+Math.floor(n);
