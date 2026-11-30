@@ -51,7 +51,7 @@ function verifyInitData(initData){
  if(!token||typeof initData!=='string'||!initData||initData.length>8192)throw new Error('Telegram authorization required');
  const params=new URLSearchParams(initData),hash=params.get('hash');if(!hash||!/^[a-f0-9]{64}$/i.test(hash))throw new Error('Invalid Telegram signature');
  params.delete('hash');params.delete('signature');
- const check=[...params.entries()].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([k,v])=>k+'='+v).join('\\n');
+ const check=[...params.entries()].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([k,v])=>k+'='+v).join('\n');
  const secret=createHmac('sha256','WebAppData').update(token).digest();
  const expected=createHmac('sha256',secret).update(check).digest();
  const supplied=Buffer.from(hash,'hex');if(supplied.length!==expected.length||!timingSafeEqual(supplied,expected))throw new Error('Invalid Telegram signature');
@@ -104,7 +104,20 @@ function accrue(s,row,now){
  addCoins(s,income);s.en=Math.min(energyMax(s),s.en+energyRegen(s)*elapsed);
  return elapsed;
 }
-async function marketPrice(client,coinId){\n const allowed=['homa','seed','nut','gold','moon','crim','burrow','hamx','cheese','diamond','dust','crumb','crown','vault','empire'];\n if(!allowed.includes(coinId))throw new Error('Unknown market asset');\n const r=await client.query('SELECT close FROM hc_market_candles WHERE coin_id=$1 ORDER BY tick DESC LIMIT 1',[coinId]);\n const price=Number(r.rows[0]?.close);if(!(price>0)&&Number.isFinite(price))throw new Error('Market price unavailable');if(!Number.isFinite(price)||price<=0)throw new Error('Market price unavailable');return price;\n}\nasync function liquidatePositions(client,s,now){\n for(const pos of (s.trades||[]).filter(x=>!x.closedAt)){\n  let price;try{price=await marketPrice(client,pos.coinId)}catch{continue}\n  const liq=Number(pos.liquidationPrice),hit=pos.side==='long'?price<=liq:price>=liq;\n  if(hit){pos.closedAt=now;pos.exit=price;pos.pnl=-Number(pos.stake||0);pos.payout=0;pos.liquidated=true;}\n }\n}\nasync function applyAction(s,row,action,payload,now,client){
+async function marketPrice(client,coinId){
+ const allowed=['homa','seed','nut','gold','moon','crim','burrow','hamx','cheese','diamond','dust','crumb','crown','vault','empire'];
+ if(!allowed.includes(coinId))throw new Error('Unknown market asset');
+ const r=await client.query('SELECT close FROM hc_market_candles WHERE coin_id=$1 ORDER BY tick DESC LIMIT 1',[coinId]);
+ const price=Number(r.rows[0]?.close);if(!Number.isFinite(price)||price<=0)throw new Error('Market price unavailable');return price;
+}
+async function liquidatePositions(client,s,now){
+ for(const pos of (s.trades||[]).filter(x=>!x.closedAt)){
+  let price;try{price=await marketPrice(client,pos.coinId)}catch{continue}
+  const liq=Number(pos.liquidationPrice),hit=pos.side==='long'?price<=liq:price>=liq;
+  if(hit){pos.closedAt=now;pos.exit=price;pos.pnl=-Number(pos.stake||0);pos.payout=0;pos.liquidated=true;}
+ }
+}
+async function applyAction(s,row,action,payload,now,client){
  let delta=0,meta={};
  if(action==='sync'){
   const elapsed=accrue(s,row,now),asked=Math.floor(clamp(num(payload.tapCount),0,1000));
