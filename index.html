@@ -235,7 +235,8 @@ if(HOUR.length!==275)throw new Error('Expected 275 hourly upgrades, got '+HOUR.l
 const ENG=[{ic:'🥜',n:'Защёчные запасы',d:'+200 к максимуму энергии',b:800,g:1.45,max:20},{ic:'🎠',n:'Бег в колесе',d:'+0,1 энергии в секунду',b:2000,g:1.7,max:12},{ic:'🛏️',n:'Сон в норке',d:'+1 час дохода, пока тебя нет',b:2e4,g:3,max:10}];
 const DEF={c:CLICK,h:HOUR,e:ENG};
 
-const KEY='jake_clicker_v3';
+const KEY='jake_clicker_v4';
+try{localStorage.removeItem('jake_clicker_v3');localStorage.removeItem('jake_clicker_v2')}catch(e){}
 const def=()=>({coins:0,total:0,taps:0,en:1000,lc:Array(10).fill(0),lh:Array(HOUR.length).fill(0),le:[0,0,0],ts:Date.now(),dr:{d:0,last:''},maxS:0,bt:0,coco:0,fd:[0,0,0,0,0],ci:0,sw:0,tk:{},lg:0,dq:{d:'',fe:0,tb:0},lr:{}});
 let S=def();
 try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.lc&&r.lh&&r.le&&r.lc.length==10&&r.le.length==3){const savedHour=Array.isArray(r.lh)?r.lh:[];S=Object.assign(S,r);S.lh=Array.from({length:HOUR.length},(_,i)=>Math.max(0,Math.floor(Number(savedHour[i])||0)))}}catch(e){}
