@@ -156,7 +156,7 @@ async function staticFile(req, res, pathname) {
   let decoded;
   try { decoded = decodeURIComponent(pathname); } catch { return json(res, 400, { ok: false }); }
   let file = path.resolve(ROOT, '.' + decoded);
-  if (!file.startsWith(ROOT + path.sep) && file !== path.join(ROOT, 'index.html')) return json(res, 403, { ok: false });
+  if (file !== ROOT && !file.startsWith(ROOT + path.sep)) return json(res, 403, { ok: false });
   try {
     let info = await stat(file);
     if (info.isDirectory()) { file = path.join(file, 'index.html'); info = await stat(file); }
