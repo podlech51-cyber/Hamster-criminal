@@ -35,35 +35,10 @@ async function ensureSchema(){
   if(!schemaReady){
     schemaReady=(async()=>{
       const p=getPool();
-      await p.query(`CREATE TABLE IF NOT EXISTS hc_market_state (
-        id integer PRIMARY KEY,
-        state jsonb NOT NULL,
-        updated_at timestamptz NOT NULL DEFAULT now()
-      )`);
-      await p.query(`CREATE TABLE IF NOT EXISTS hc_market_candles (
-        tick bigint NOT NULL,
-        coin_id text NOT NULL,
-        open double precision NOT NULL,
-        high double precision NOT NULL,
-        low double precision NOT NULL,
-        close double precision NOT NULL,
-        volume double precision NOT NULL,
-        event text,
-        PRIMARY KEY (tick, coin_id)
-      )`);
+      await p.query('CREATE TABLE IF NOT EXISTS hc_market_state (id integer PRIMARY KEY, state jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())');
+      await p.query('CREATE TABLE IF NOT EXISTS hc_market_candles (tick bigint NOT NULL, coin_id text NOT NULL, open double precision NOT NULL, high double precision NOT NULL, low double precision NOT NULL, close double precision NOT NULL, volume double precision NOT NULL, event text, PRIMARY KEY (tick, coin_id))');
       await p.query('CREATE INDEX IF NOT EXISTS hc_market_candles_coin_tick_idx ON hc_market_candles (coin_id, tick DESC)');
-      await p.query(`CREATE TABLE IF NOT EXISTS hc_market_ohlc (
-        timeframe text NOT NULL,
-        bucket bigint NOT NULL,
-        coin_id text NOT NULL,
-        open double precision NOT NULL,
-        high double precision NOT NULL,
-        low double precision NOT NULL,
-        close double precision NOT NULL,
-        volume double precision NOT NULL,
-        event text,
-        PRIMARY KEY (timeframe, bucket, coin_id)
-      )`);
+      await p.query('CREATE TABLE IF NOT EXISTS hc_market_ohlc (timeframe text NOT NULL, bucket bigint NOT NULL, coin_id text NOT NULL, open double precision NOT NULL, high double precision NOT NULL, low double precision NOT NULL, close double precision NOT NULL, volume double precision NOT NULL, event text, PRIMARY KEY (timeframe, bucket, coin_id))');
       await p.query('CREATE INDEX IF NOT EXISTS hc_market_ohlc_lookup_idx ON hc_market_ohlc (timeframe, coin_id, bucket DESC)');
     })().catch(err=>{schemaReady=null;throw err});
   }
@@ -71,7 +46,6 @@ async function ensureSchema(){
 }
 const rand=(a,b)=>a+Math.random()*(b-a);
 const int=(a,b)=>Math.floor(rand(a,b+1));
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function initialState(targetTick){
   const first=targetTick-CHART_TICKS+1;
   return { tick:first-1, coins:COINS.map(c=>({
@@ -135,15 +109,16 @@ async function advanceMarket(query={}){
     await client.query('BEGIN');
     const locked=await client.query('SELECT state FROM hc_market_state WHERE id=1 FOR UPDATE');
     state=typeof locked.rows[0].state==='string'?JSON.parse(locked.rows[0].state):locked.rows[0].state;
-    // Add newly listed assets without touching existing coin prices or market history.
     const known=new Set(state.coins.map(c=>c.id));
-    for(const cfg of COINS){if(!known.has(cfg.id))state.coins.push({id:cfg.id,price:cfg.start,trend:0,regime:'sideways',regimeUntil:state.tick+int(20,80),anchor:cfg.start,vol:cfg.vol});}
-    // Avoid a huge catch-up transaction after a long idle period; preserve current prices and resume with fresh live candles.
-    if(targetTick-state.tick>300) state.tick=targetTick-CHART_TICKS;
+    for(const cfg of COINS){
+      if(!known.has(cfg.id))state.coins.push({id:cfg.id,price:cfg.start,trend:0,regime:'sideways',regimeUntil:state.tick+int(20,80),anchor:cfg.start,vol:cfg.vol});
+    }
+    // If nobody has opened the market for five minutes, resume from current time instead of creating a huge backlog.
+    if(targetTick-state.tick>300)state.tick=targetTick-CHART_TICKS;
     const end=Math.min(targetTick,state.tick+HISTORY_TICKS);
     const rows=[];
     for(let tick=state.tick+1;tick<=end;tick++){
-      for(const c of state.coins) rows.push(advanceCoin(c,tick));
+      for(const c of state.coins)rows.push(advanceCoin(c,tick));
       state.tick=tick;
     }
     for(let offset=0;offset<rows.length;offset+=500){
@@ -151,122 +126,39 @@ async function advanceMarket(query={}){
       for(const r of batch){
         const n=values.length;
         values.push(r.tick,r.coin_id,r.open,r.high,r.low,r.close,r.volume,r.event);
-        placeholders.push('('+Array.from({length:8},(_,i)=>'
-    await client.query('UPDATE hc_market_state SET state=$1::jsonb, updated_at=now() WHERE id=1',[JSON.stringify(state)]);
-    await client.query('DELETE FROM hc_market_candles WHERE tick < $1',[state.tick-HISTORY_TICKS]);
-    await client.query('COMMIT');
-  }catch(error){
-    try{await client.query('ROLLBACK')}catch{}
-    throw error;
-  }finally{client.release()}
-  const hist=await p.query('SELECT tick,coin_id,open,high,low,close,volume,event FROM hc_market_candles WHERE tick >= $1 ORDER BY tick ASC, coin_id ASC',[state.tick-CHART_TICKS+1]);
-  const hour=await p.query('SELECT DISTINCT ON (coin_id) coin_id,close FROM hc_market_candles WHERE tick <= $1 ORDER BY coin_id,tick DESC',[state.tick-3600]);
-  const hourMap=Object.fromEntries(hour.rows.map(r=>[r.coin_id,Number(r.close)]));
-  const candles=Object.fromEntries(COINS.map(c=>[c.id,[]]));
-  for(const r of hist.rows) candles[r.coin_id].push({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''});
-  const coins=state.coins.map(c=>{
-    const previous=hourMap[c.id]||c.price;
-    const change1h=(c.price/previous-1)*100;
-    return {...COINS.find(x=>x.id===c.id),price:c.price,change1h,trend:c.regime,event:(candles[c.id].at(-1)?.event)||''};
-  });
-  const requestedCoin=COINS.some(c=>c.id===String(query?.coin||''))?String(query.coin):COINS[0].id;
-  const timeframe=String(query?.range||'1s');
-  const validTimeframes=['1s','1m','15m','1h','1d'];
-  const requestedRange=validTimeframes.includes(timeframe)?timeframe:'1s';
-  const tfSeconds=({'1s':1,'1m':60,'15m':900,'1h':3600,'1d':86400})[requestedRange];
-  let selectedCandles=[];
-  if(requestedRange==='1s'){
-    const rawChart=await p.query('SELECT tick,open,high,low,close,volume,event FROM hc_market_candles WHERE coin_id=$1 ORDER BY tick DESC LIMIT 240',[requestedCoin]);
-    selectedCandles=rawChart.rows.reverse().map(r=>({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
-  }else{
-    const rawChart=await p.query('SELECT bucket,open,high,low,close,volume,event FROM hc_market_ohlc WHERE timeframe=$1 AND coin_id=$2 ORDER BY bucket DESC LIMIT 240',[requestedRange,requestedCoin]);
-    selectedCandles=rawChart.rows.reverse().map(r=>({t:Number(r.bucket),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
-  }
-  return {ok:true,tick:state.tick,serverTime:Date.now(),tickSeconds:TICK_MS/1000,coins,candles,selectedCoin:requestedCoin,range:requestedRange,selectedCandles};
-}
-function send(res,status,data){
-  res.status(status).setHeader('Content-Type','application/json; charset=utf-8').setHeader('Cache-Control','no-store, max-age=0').end(JSON.stringify(data));
-}
-export default async function handler(req,res){
-  if(req.method!=='GET') return send(res,405,{ok:false,error:'Method not allowed'});
-  try{
-    await ensureSchema();
-    const market=await advanceMarket(req.query||{});
-    return send(res,200,market);
-  }catch(error){
-    console.error('Market API error:',error?.message||error);
-    return send(res,503,{ok:false,error:'Market temporarily unavailable'});
-  }
-}
-+(n+i+1)).join(',')+')');
+        placeholders.push('('+Array.from({length:8},(_,i)=>'$'+(n+i+1)).join(',')+')');
       }
-      await client.query('INSERT INTO hc_market_candles (tick,coin_id,open,high,low,close,volume,event) VALUES '+placeholders.join(',')+' ON CONFLICT (tick,coin_id) DO NOTHING',values);
+      if(values.length){
+        await client.query('INSERT INTO hc_market_candles (tick,coin_id,open,high,low,close,volume,event) VALUES '+placeholders.join(',')+' ON CONFLICT (tick,coin_id) DO NOTHING',values);
+      }
     }
-    // Maintain compact higher-timeframe candles while the one-second market is live.
-    for(const [tf,seconds] of Object.entries({'1m':60,'15m':900,'1h':3600,'1d':86400})){
-      const groups=new Map();
+    // Maintain one-minute, fifteen-minute, hourly and daily candles in compact history tables.
+    for(const entry of Object.entries({'1m':60,'15m':900,'1h':3600,'1d':86400})){
+      const tf=entry[0],seconds=entry[1],groups=new Map();
       for(const r of rows){
-        const bucket=Math.floor(r.tick/seconds),key=bucket+'|'+r.coin_id,prior=groups.get(key);
+        const bucket=Math.floor(r.tick/seconds),key=String(bucket)+'|'+r.coin_id,prior=groups.get(key);
         if(!prior)groups.set(key,{bucket,coin_id:r.coin_id,open:r.open,high:r.high,low:r.low,close:r.close,volume:r.volume,event:r.event});
-        else{prior.high=Math.max(prior.high,r.high);prior.low=Math.min(prior.low,r.low);prior.close=r.close;prior.volume+=r.volume;if(r.event)prior.event=prior.event?prior.event+' · '+r.event:r.event;}
+        else{
+          prior.high=Math.max(prior.high,r.high);
+          prior.low=Math.min(prior.low,r.low);
+          prior.close=r.close;
+          prior.volume+=r.volume;
+          if(r.event)prior.event=prior.event?prior.event+' · '+r.event:r.event;
+        }
       }
       const vals=[],marks=[];
       for(const g of groups.values()){
-        const n=vals.length;vals.push(tf,g.bucket,g.coin_id,g.open,g.high,g.low,g.close,g.volume,g.event);
-        marks.push('('+Array.from({length:9},(_,i)=>'
-    await client.query('UPDATE hc_market_state SET state=$1::jsonb, updated_at=now() WHERE id=1',[JSON.stringify(state)]);
-    await client.query('DELETE FROM hc_market_candles WHERE tick < $1',[state.tick-HISTORY_TICKS]);
-    await client.query('COMMIT');
-  }catch(error){
-    try{await client.query('ROLLBACK')}catch{}
-    throw error;
-  }finally{client.release()}
-  const hist=await p.query('SELECT tick,coin_id,open,high,low,close,volume,event FROM hc_market_candles WHERE tick >= $1 ORDER BY tick ASC, coin_id ASC',[state.tick-CHART_TICKS+1]);
-  const hour=await p.query('SELECT DISTINCT ON (coin_id) coin_id,close FROM hc_market_candles WHERE tick <= $1 ORDER BY coin_id,tick DESC',[state.tick-3600]);
-  const hourMap=Object.fromEntries(hour.rows.map(r=>[r.coin_id,Number(r.close)]));
-  const candles=Object.fromEntries(COINS.map(c=>[c.id,[]]));
-  for(const r of hist.rows) candles[r.coin_id].push({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''});
-  const coins=state.coins.map(c=>{
-    const previous=hourMap[c.id]||c.price;
-    const change1h=(c.price/previous-1)*100;
-    return {...COINS.find(x=>x.id===c.id),price:c.price,change1h,trend:c.regime,event:(candles[c.id].at(-1)?.event)||''};
-  });
-  const requestedCoin=COINS.some(c=>c.id===String(query?.coin||''))?String(query.coin):COINS[0].id;
-  const timeframe=String(query?.range||'1s');
-  const validTimeframes=['1s','1m','15m','1h','1d'];
-  const requestedRange=validTimeframes.includes(timeframe)?timeframe:'1s';
-  const tfSeconds=({'1s':1,'1m':60,'15m':900,'1h':3600,'1d':86400})[requestedRange];
-  let selectedCandles=[];
-  if(requestedRange==='1s'){
-    const rawChart=await p.query('SELECT tick,open,high,low,close,volume,event FROM hc_market_candles WHERE coin_id=$1 ORDER BY tick DESC LIMIT 240',[requestedCoin]);
-    selectedCandles=rawChart.rows.reverse().map(r=>({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
-  }else{
-    const rawChart=await p.query('SELECT bucket,open,high,low,close,volume,event FROM hc_market_ohlc WHERE timeframe=$1 AND coin_id=$2 ORDER BY bucket DESC LIMIT 240',[requestedRange,requestedCoin]);
-    selectedCandles=rawChart.rows.reverse().map(r=>({t:Number(r.bucket),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
-  }
-  return {ok:true,tick:state.tick,serverTime:Date.now(),tickSeconds:TICK_MS/1000,coins,candles,selectedCoin:requestedCoin,range:requestedRange,selectedCandles};
-}
-function send(res,status,data){
-  res.status(status).setHeader('Content-Type','application/json; charset=utf-8').setHeader('Cache-Control','no-store, max-age=0').end(JSON.stringify(data));
-}
-export default async function handler(req,res){
-  if(req.method!=='GET') return send(res,405,{ok:false,error:'Method not allowed'});
-  try{
-    await ensureSchema();
-    const market=await advanceMarket(req.query||{});
-    return send(res,200,market);
-  }catch(error){
-    console.error('Market API error:',error?.message||error);
-    return send(res,503,{ok:false,error:'Market temporarily unavailable'});
-  }
-}
-+(n+i+1)).join(',')+')');
+        const n=vals.length;
+        vals.push(tf,g.bucket,g.coin_id,g.open,g.high,g.low,g.close,g.volume,g.event);
+        marks.push('('+Array.from({length:9},(_,i)=>'$'+(n+i+1)).join(',')+')');
       }
-      if(vals.length)await client.query(
-        'INSERT INTO hc_market_ohlc (timeframe,bucket,coin_id,open,high,low,close,volume,event) VALUES '+marks.join(',')+
-        ' ON CONFLICT (timeframe,bucket,coin_id) DO UPDATE SET high=GREATEST(hc_market_ohlc.high,EXCLUDED.high),low=LEAST(hc_market_ohlc.low,EXCLUDED.low),close=EXCLUDED.close,volume=hc_market_ohlc.volume+EXCLUDED.volume,event=COALESCE(EXCLUDED.event,hc_market_ohlc.event)',
-        vals
-      );
+      if(vals.length){
+        await client.query(
+          'INSERT INTO hc_market_ohlc (timeframe,bucket,coin_id,open,high,low,close,volume,event) VALUES '+marks.join(',')+
+          ' ON CONFLICT (timeframe,bucket,coin_id) DO UPDATE SET high=GREATEST(hc_market_ohlc.high,EXCLUDED.high),low=LEAST(hc_market_ohlc.low,EXCLUDED.low),close=EXCLUDED.close,volume=hc_market_ohlc.volume+EXCLUDED.volume,event=COALESCE(EXCLUDED.event,hc_market_ohlc.event)',
+          vals
+        );
+      }
     }
     await client.query('UPDATE hc_market_state SET state=$1::jsonb, updated_at=now() WHERE id=1',[JSON.stringify(state)]);
     await client.query('DELETE FROM hc_market_candles WHERE tick < $1',[state.tick-HISTORY_TICKS]);
@@ -274,40 +166,36 @@ export default async function handler(req,res){
   }catch(error){
     try{await client.query('ROLLBACK')}catch{}
     throw error;
-  }finally{client.release()}
+  }finally{
+    client.release();
+  }
   const hist=await p.query('SELECT tick,coin_id,open,high,low,close,volume,event FROM hc_market_candles WHERE tick >= $1 ORDER BY tick ASC, coin_id ASC',[state.tick-CHART_TICKS+1]);
   const hour=await p.query('SELECT DISTINCT ON (coin_id) coin_id,close FROM hc_market_candles WHERE tick <= $1 ORDER BY coin_id,tick DESC',[state.tick-3600]);
   const hourMap=Object.fromEntries(hour.rows.map(r=>[r.coin_id,Number(r.close)]));
   const candles=Object.fromEntries(COINS.map(c=>[c.id,[]]));
-  for(const r of hist.rows) candles[r.coin_id].push({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''});
+  for(const r of hist.rows)candles[r.coin_id].push({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''});
   const coins=state.coins.map(c=>{
     const previous=hourMap[c.id]||c.price;
     const change1h=(c.price/previous-1)*100;
     return {...COINS.find(x=>x.id===c.id),price:c.price,change1h,trend:c.regime,event:(candles[c.id].at(-1)?.event)||''};
   });
   const requestedCoin=COINS.some(c=>c.id===String(query?.coin||''))?String(query.coin):COINS[0].id;
-  const timeframe=String(query?.range||'1s');
-  const validTimeframes=['1s','1m','15m','1h','1d'];
-  const requestedRange=validTimeframes.includes(timeframe)?timeframe:'1s';
-  const tfSeconds=({'1s':1,'1m':60,'15m':900,'1h':3600,'1d':86400})[requestedRange];
-  const rangeTicks=({'1s':240,'1m':14400,'15m':86400,'1h':86400,'1d':86400})[requestedRange];
-  const rawChart=await p.query('SELECT tick,open,high,low,close,volume,event FROM hc_market_candles WHERE coin_id=$1 AND tick >= $2 ORDER BY tick ASC',[requestedCoin,state.tick-rangeTicks+1]);
-  const chartRows=rawChart.rows.map(r=>({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
-  const buckets=new Map();
-  for(const candle of chartRows){
-    const bucket=Math.floor(candle.t/tfSeconds);
-    const prior=buckets.get(bucket);
-    if(!prior)buckets.set(bucket,{t:candle.t,o:candle.o,h:candle.h,l:candle.l,c:candle.c,v:candle.v,event:candle.event});
-    else{prior.t=candle.t;prior.h=Math.max(prior.h,candle.h);prior.l=Math.min(prior.l,candle.l);prior.c=candle.c;prior.v+=candle.v;if(candle.event)prior.event=prior.event?prior.event+' · '+candle.event:candle.event;}
+  const requestedRange=({'1s':1,'1m':60,'15m':900,'1h':3600,'1d':86400})[String(query?.range||'1s')]?String(query.range||'1s'):'1s';
+  let selectedCandles=[];
+  if(requestedRange==='1s'){
+    const raw=await p.query('SELECT tick,open,high,low,close,volume,event FROM hc_market_candles WHERE coin_id=$1 ORDER BY tick DESC LIMIT 240',[requestedCoin]);
+    selectedCandles=raw.rows.reverse().map(r=>({t:Number(r.tick),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
+  }else{
+    const raw=await p.query('SELECT bucket,open,high,low,close,volume,event FROM hc_market_ohlc WHERE timeframe=$1 AND coin_id=$2 ORDER BY bucket DESC LIMIT 240',[requestedRange,requestedCoin]);
+    selectedCandles=raw.rows.reverse().map(r=>({t:Number(r.bucket),o:Number(r.open),h:Number(r.high),l:Number(r.low),c:Number(r.close),v:Number(r.volume),event:r.event||''}));
   }
-  const selectedCandles=Array.from(buckets.values());
-  return {ok:true,tick:state.tick,serverTime:Date.now(),tickSeconds:TICK_MS/1000,coins,candles,selectedCoin:requestedCoin,range:requestedRange,selectedCandles};
+  return {ok:true,tick:state.tick,serverTime:Date.now(),tickSeconds:1,coins,candles,selectedCoin:requestedCoin,range:requestedRange,selectedCandles};
 }
 function send(res,status,data){
   res.status(status).setHeader('Content-Type','application/json; charset=utf-8').setHeader('Cache-Control','no-store, max-age=0').end(JSON.stringify(data));
 }
 export default async function handler(req,res){
-  if(req.method!=='GET') return send(res,405,{ok:false,error:'Method not allowed'});
+  if(req.method!=='GET')return send(res,405,{ok:false,error:'Method not allowed'});
   try{
     await ensureSchema();
     const market=await advanceMarket(req.query||{});
