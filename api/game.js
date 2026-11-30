@@ -41,6 +41,11 @@ async function schema(){
    created_at timestamptz NOT NULL DEFAULT now()
   )`);
   await p.query('CREATE INDEX IF NOT EXISTS hc_game_ledger_user_created_idx ON hc_game_ledger(user_id,created_at DESC)');
+  await p.query(`CREATE TABLE IF NOT EXISTS hc_game_security_events(
+   id bigserial PRIMARY KEY,user_id text NOT NULL,event text NOT NULL,
+   details jsonb NOT NULL DEFAULT '{}'::jsonb,created_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await p.query('CREATE INDEX IF NOT EXISTS hc_game_security_events_user_created_idx ON hc_game_security_events(user_id,created_at DESC)');
  })().catch(e=>{schemaPromise=null;throw e});
  return schemaPromise;
 }
@@ -107,7 +112,7 @@ function accrue(s,row,now){
  addCoins(s,income);s.en=Math.min(energyMax(s),s.en+energyRegen(s)*elapsed);
  return elapsed;
 }
-async function marketPrice(client,coinId){
+async async function marketPrice(client,coinId){
  const allowed=['homa','seed','nut','gold','moon','crim','burrow','hamx','cheese','diamond','dust','crumb','crown','vault','empire'];
  if(!allowed.includes(coinId))throw new Error('Unknown market asset');
  const r=await client.query('SELECT close FROM hc_market_candles WHERE coin_id=$1 ORDER BY tick DESC LIMIT 1',[coinId]);
@@ -123,13 +128,13 @@ async function liquidatePositions(client,s,now){
 async function applyAction(s,row,action,payload,now,client){
  let delta=0,meta={};
  if(action==='sync'){
-  const elapsed=accrue(s,row,now),asked=Math.floor(clamp(num(payload.tapCount),0,1000));
+  const elapsed=accrue(s,row,now),income=perHour(s)*Math.min(elapsed,offlineCap(s))/3600,asked=Math.floor(clamp(num(payload.tapCount),0,1000));
   const refill=clamp((now-(Number(row.tap_refill_ms)||now))/1000,0,3600)*MAX_TPS;
   let tokens=Math.min(TOKEN_CAP,(Number(row.tap_tokens)||0)+refill);
   const boostActive=num(s.boost_until)>now;
   const allowed=Math.min(asked,Math.floor(tokens),boostActive?asked:Math.floor(s.en));
   tokens-=allowed;
-  if(asked>allowed)row.risk_score=(row.risk_score||0)+Math.min(5,asked-allowed);
+  if(asked>allowed)row.risk_score=(row.risk_score||0)+Math.min(10,Math.ceil((asked-allowed)/3));
   // Boost status is stored and checked only on the server.
   const tapGain=tapPower(s)*(boostActive?(num(s.boost_mul,1)):1)*allowed;
   addCoins(s,tapGain);s.taps+=allowed;if(!boostActive)s.en=Math.max(0,s.en-allowed);
@@ -195,6 +200,7 @@ async function applyAction(s,row,action,payload,now,client){
   if(!(stake>0)||stake>s.coins)throw new Error('Not enough coins');
   const price=await marketPrice(client,coinId),notional=stake*leverage,qty=notional/price,move=1/leverage-.005;
   const liquidationPrice=side==='long'?price*Math.max(.000001,1-move):price*(1+move);
+  if((s.trades||[]).filter(x=>!x.closedAt).length>=20)throw new Error('Open position limit reached');
   const pos={id:'f'+now.toString(36)+Math.random().toString(36).slice(2,8),coinId,side,stake,leverage,notional,qty,entry:price,liquidationPrice,openedAt:now};
   s.coins-=stake;s.trades=Array.isArray(s.trades)?s.trades:[];s.trades.push(pos);delta=-stake;meta={id:pos.id,coinId,side,stake,leverage,qty,entry:price,liquidationPrice};
  }else if(action==='close_futures'){
@@ -219,20 +225,24 @@ export default async function handler(req,res){
   await schema();const p=db(),client=await p.connect(),now=Date.now();let response;
   try{
    await client.query('BEGIN');
-   const existing=await client.query('SELECT response FROM hc_game_requests WHERE user_id=$1 AND request_id=$2',[identity.id,requestId]);
-   if(existing.rows.length){response=existing.rows[0].response;await client.query('COMMIT');return send(res,200,response)}
    const empty=defaultState();
    await client.query('INSERT INTO hc_game_users(user_id,state,last_sync_ms,tap_tokens,tap_refill_ms) VALUES($1,$2::jsonb,$3,$4,$3) ON CONFLICT(user_id) DO NOTHING',[identity.id,JSON.stringify(empty),now,TOKEN_CAP]);
    const locked=await client.query('SELECT state,last_sync_ms,tap_tokens,tap_refill_ms,action_tokens,action_refill_ms,risk_score FROM hc_game_users WHERE user_id=$1 FOR UPDATE',[identity.id]);
-   const row=locked.rows[0];let state=typeof row.state==='string'?JSON.parse(row.state):row.state;
+   const row=locked.rows[0];
+   // Idempotency check is serialized by the per-user lock, preventing double execution on concurrent retries.
+   const existing=await client.query('SELECT response FROM hc_game_requests WHERE user_id=$1 AND request_id=$2',[identity.id,requestId]);
+   if(existing.rows.length){response=existing.rows[0].response;await client.query('COMMIT');return send(res,200,response)}
+   let state=typeof row.state==='string'?JSON.parse(row.state):row.state;
    let actionTokens=Math.min(20,Number(row.action_tokens??20)+Math.max(0,now-Number(row.action_refill_ms||now))/1000*8);
-   if(action!=='init'&&actionTokens<1){const err=new Error('Too many requests');err.status=429;throw err}
-   if(action!=='init')actionTokens-=1;row.action_refill_ms=now;row.action_tokens=actionTokens;
+   if(actionTokens<1){const err=new Error('Too many requests');err.status=429;throw err}
+   actionTokens-=1;row.action_refill_ms=now;row.action_tokens=actionTokens;
    if(action==='init'&&!state._initialized){
     state=cleanLegacy(body.legacyState);state._initialized=true;
     row.last_sync_ms=now;row.tap_refill_ms=now;row.tap_tokens=TOKEN_CAP;
     // One-time migration is explicitly tagged because old local-only progress cannot be cryptographically verified.
     state._legacyImportedAt=now;
+    row.risk_score=(row.risk_score||0)+1;
+    await client.query('INSERT INTO hc_game_security_events(user_id,event,details) VALUES($1,$2,$3::jsonb)',[identity.id,'legacy_import',{coins:state.coins,taps:state.taps,upgrades:state.bt}]);
    }else{
     if(action==='init'){accrue(state,row,now);row.last_sync_ms=now}
     else{
@@ -246,6 +256,7 @@ export default async function handler(req,res){
    await client.query('UPDATE hc_game_users SET state=$2::jsonb,last_sync_ms=$3,tap_tokens=$4,tap_refill_ms=$5,action_tokens=$6,action_refill_ms=$7,risk_score=$8,updated_at=now() WHERE user_id=$1',[identity.id,JSON.stringify(state),row.last_sync_ms||now,row.tap_tokens??TOKEN_CAP,row.tap_refill_ms||now,row.action_tokens??20,row.action_refill_ms||now,row.risk_score||0]);
    if(!response)response={ok:true,state,meta:{initialized:true,legacyImported:!!state._legacyImportedAt},serverTime:now,riskScore:row.risk_score||0};
    await client.query('INSERT INTO hc_game_requests(user_id,request_id,response) VALUES($1,$2,$3::jsonb)',[identity.id,requestId,JSON.stringify(response)]);
+   if(Math.random()<0.01)await client.query("DELETE FROM hc_game_requests WHERE created_at < now()-interval '7 days'");
    await client.query('COMMIT');
   }catch(e){try{await client.query('ROLLBACK')}catch{}throw e}
   finally{client.release()}
