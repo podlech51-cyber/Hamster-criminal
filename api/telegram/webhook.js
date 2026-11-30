@@ -1,5 +1,5 @@
-const APP_ORIGIN='https://hamster-criminal-site.vercel.app';
-const APP_URL=APP_ORIGIN+'/?v=20261130-full-transfer-1';
+const APP_ORIGIN='https://hc-7m4q9x2k.vercel.app';
+const APP_URL=APP_ORIGIN+'/?v=20261130-stable-origin-2';
 const BOT_TOKEN=process.env.TELEGRAM_BOT_TOKEN;
 async function telegram(method,payload){
   if(!BOT_TOKEN) throw new Error('TELEGRAM_BOT_TOKEN is missing');
